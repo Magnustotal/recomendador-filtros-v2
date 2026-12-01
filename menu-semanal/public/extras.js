@@ -83,7 +83,8 @@ export async function weekImage(state, weekStartISO) {
   for (const d of days) {
     c.fillStyle = '#fffcf7'; // = --card
     round(pad, y, W - pad * 2, d.height, 28); c.fill();
-    c.strokeStyle = '#e3d5c6'; // = --line c.lineWidth = 2; c.stroke();
+    c.strokeStyle = '#e3d5c6'; // = --line
+    c.lineWidth = 2; c.stroke();
     c.fillStyle = '#a14122';
     c.font = '700 34px Fraunces, Georgia, serif';
     c.fillText(dayName(d.date), pad + 28, y + 52);
