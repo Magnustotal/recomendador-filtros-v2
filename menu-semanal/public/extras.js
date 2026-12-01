@@ -1,7 +1,7 @@
 // Extras de la app: estadísticas, reglas de equilibrio, traspaso a otro móvil, imagen y calendario, avisos y primeros pasos.
 import { h, icon, illustration, plural } from './dom.js';
 import {
-  MEALS, MEAL_EMOJI, MEAL_LABEL, TAGS, TAG_IDS, WA_FORMATS,
+  EMPTY_SLOT, MEALS, MEAL_EMOJI, MEAL_LABEL, TAGS, TAG_IDS, WA_FORMATS,
   addDays, backupDue, buildICS, dayName, daysBetween, decodeShare, dishEmoji, encodeShare, frozenReminders, periodStats, relativeDays,
   ruleText, sanitizeState, shortDate, slotIds, suggest, todayISO, upsertDishByName, weekDays, weekRangeLabel, weekStart,
 } from './lib.js';
@@ -26,8 +26,9 @@ function download(blob, name) {
 export async function weekImage(state, weekStartISO) {
   const W = 1080;
   const pad = 48;
+  await Promise.all([document.fonts.load('700 68px Fraunces'), document.fonts.load('500 32px "Instrument Sans"')]).catch(() => {}); // que el lienzo use las fuentes de la app
   const probe = document.createElement('canvas').getContext('2d');
-  const FONT = '32px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const FONT = '500 32px "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   probe.font = FONT;
   const wrap = (text, max) => {
     const words = text.split(' ');
@@ -44,7 +45,7 @@ export async function weekImage(state, weekStartISO) {
     const meta = state.days[date] ?? {};
     const rows = MEALS.map((meal) => {
       const names = slotIds(state, date, meal).map((id) => state.dishes[id]).filter(Boolean).map((d) => `${dishEmoji(d)} ${d.name}`);
-      const text = names.length ? names.join(' + ') : '—';
+      const text = names.length ? names.join(' + ') : EMPTY_SLOT;
       return { meal, lines: wrap(text, W - pad * 2 - 230), empty: !names.length };
     });
     const height = 28 + Math.max(2, rows[0].lines.length + rows[1].lines.length) * 40 + (meta.note ? 36 : 0) + 24;
@@ -56,41 +57,41 @@ export async function weekImage(state, weekStartISO) {
   canvas.height = H;
   const c = canvas.getContext('2d');
   const round = (x, y, w, hgt, r) => { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, hgt, r) : c.rect(x, y, w, hgt); };
-  c.fillStyle = '#FFF8F5';
+  c.fillStyle = '#fef7ec'; // = --paper
   c.fillRect(0, 0, W, H);
-  c.fillStyle = '#3d160a';
+  c.fillStyle = '#301c13'; // = --ink
   c.textAlign = 'center';
-  c.font = 'bold 68px Georgia, "Iowan Old Style", serif';
+  c.font = '700 68px Fraunces, Georgia, serif';
   c.fillText('Menú de la semana', W / 2, 108);
-  c.font = '34px system-ui, sans-serif';
-  c.fillStyle = '#9a4521';
+  c.font = '500 34px "Instrument Sans", system-ui, sans-serif';
+  c.fillStyle = '#a14122'; // = --primary
   c.fillText(weekRangeLabel(weekStartISO), W / 2, 164);
   c.textAlign = 'left';
   let y = 200;
   for (const d of days) {
-    c.fillStyle = '#ffffff';
+    c.fillStyle = '#fffcf7'; // = --card
     round(pad, y, W - pad * 2, d.height, 28); c.fill();
-    c.strokeStyle = 'rgba(154,69,33,.25)'; c.lineWidth = 2; c.stroke();
-    c.fillStyle = '#9a4521';
-    c.font = 'bold 34px Georgia, serif';
+    c.strokeStyle = '#e3d5c6'; // = --line c.lineWidth = 2; c.stroke();
+    c.fillStyle = '#a14122';
+    c.font = '700 34px Fraunces, Georgia, serif';
     c.fillText(dayName(d.date), pad + 28, y + 52);
-    c.font = '26px system-ui, sans-serif';
-    c.fillStyle = '#52443d';
+    c.font = '500 26px "Instrument Sans", system-ui, sans-serif';
+    c.fillStyle = '#604a3f'; // = --ink-2
     c.fillText(shortDate(d.date) + (d.meta.off ? ' · fuera de casa' : ''), pad + 28, y + 88);
     let ty = y + 48;
     c.font = FONT;
     for (const r of d.rows) {
-      c.fillStyle = r.meal === 'lunch' ? '#7a5200' : '#1d4a86';
+      c.fillStyle = r.meal === 'lunch' ? '#472d00' : '#0f2f5d';
       c.fillText(MEAL_EMOJI[r.meal], pad + 230, ty);
-      c.fillStyle = r.empty ? '#85736b' : '#221a16';
+      c.fillStyle = r.empty ? '#8e7464' : '#301c13';
       r.lines.forEach((line, i) => c.fillText(line, pad + 290, ty + i * 40));
       ty += r.lines.length * 40;
     }
-    if (d.meta.note) { c.fillStyle = '#52443d'; c.font = 'italic 28px system-ui, sans-serif'; c.fillText(`📝 ${d.meta.note}`, pad + 28, y + d.height - 24); }
+    if (d.meta.note) { c.fillStyle = '#604a3f'; c.font = 'italic 500 28px "Instrument Sans", system-ui, sans-serif'; c.fillText(`📝 ${d.meta.note}`, pad + 28, y + d.height - 24); }
     y += d.height + 16;
   }
-  c.fillStyle = '#85736b';
-  c.font = '26px system-ui, sans-serif';
+  c.fillStyle = '#604a3f';
+  c.font = '500 26px "Instrument Sans", system-ui, sans-serif';
   c.textAlign = 'center';
   c.fillText('¡Buen provecho! 😋', W / 2, H - 30);
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
@@ -190,7 +191,7 @@ export function createExtras(ctx) {
       ),
       old.length > 0 && h('section', { class: 'card' },
         h('h2', {}, '⏳ Llevas más tiempo sin comer'),
-        h('ul', { class: 'plain' }, old.map((o) => h('li', {}, `${dishEmoji(o.dish)} ${o.dish.name} — ${o.never ? 'aún sin planificar' : relativeDays(o.days)}`))),
+        h('ul', { class: 'plain' }, old.map((o) => h('li', {}, `${dishEmoji(o.dish)} ${o.dish.name}: ${o.never ? 'aún sin planificar' : relativeDays(o.days)}`))),
       ),
     );
   }

@@ -1,22 +1,12 @@
 // E2E de las funciones v2: primeros pasos, días, mover/arrastrar, plantillas, mes, equilibrio, estadísticas, exportaciones,
 // traspaso, avisos y accesibilidad automática (axe-core). Requiere Playwright y axe-core (npm i).
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { startServer } from './static-server.mjs';
 
-const ROOT = fileURLToPath(new URL('../public/', import.meta.url));
 const AXE = readFileSync(fileURLToPath(new URL('../node_modules/axe-core/axe.min.js', import.meta.url)), 'utf8');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const server = createServer(async (req, res) => {
-  let path = normalize(new URL(req.url, 'http://x').pathname).replace(/^(\.\.[/\\])+/, '');
-  if (path.endsWith('/')) path += 'index.html';
-  try { res.writeHead(200, { 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(await readFile(join(ROOT, path))); } catch { res.writeHead(404).end(); }
-});
-await new Promise((r) => server.listen(0, r));
-const base = `http://localhost:${server.address().port}/`;
+const { server, base } = await startServer();
 let failed = 0;
 const check = (cond, msg) => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'} - ${msg}`); };
 
@@ -80,7 +70,7 @@ const day = (p, d) => p.locator(`.day[data-date="${d}"]`);
   check(msg.includes('📝 Cumple de Ana') && msg.includes('🚫 Comemos fuera'), 'día: el mensaje de WhatsApp incluye la nota y el aviso');
   await p.locator('#dlg .seg label', { hasText: 'Corto' }).click();
   check((await p.locator('#share-text').inputValue()).includes('*Mié 7:*'), 'WhatsApp: formato corto');
-  await p.locator('#dlg .seg label', { hasText: 'Solo cenas' }).click();
+  await p.locator('#dlg .seg label', { hasText: 'Cenas' }).click();
   check(!(await p.locator('#share-text').inputValue()).includes('Lentejas'), 'WhatsApp: solo cenas');
   await ctx.close();
 }

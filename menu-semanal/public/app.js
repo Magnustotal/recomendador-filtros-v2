@@ -192,10 +192,15 @@ function addIdea(slot, id) {
 function dayCard(date, today) {
   const isToday = date === today;
   const meta = state.days[date] ?? {};
-  return h('article', { class: `day${isToday ? ' today' : ''}${meta.off ? ' off' : ''}`, 'data-date': date, 'aria-label': `${dayName(date)} ${shortDate(date)}` },
+  const name = dayName(date);
+  const [dayNum, month] = shortDate(date).split(' ');
+  return h('article', { class: `day${isToday ? ' today' : ''}${meta.off ? ' off' : ''}`, 'data-date': date, 'aria-label': `${name} ${dayNum} ${month}` },
     h('header', { class: 'day-head' },
-      h('h2', {}, dayName(date)),
-      h('span', { class: 'date' }, shortDate(date)),
+      h('span', { class: 'num', 'aria-hidden': 'true' }, dayNum),
+      h('div', { class: 'day-title' },
+        h('h2', {}, name),
+        h('span', { class: 'date' }, h('span', { class: 'sr-only' }, `${dayNum} de `), month),
+      ),
       isToday && h('span', { class: 'badge' }, 'Hoy'),
       h('button', { class: 'icon-btn day-more', type: 'button', 'data-fk': `day:${date}`, 'aria-label': `Detalles de ${dayName(date).toLowerCase()} ${shortDate(date)}: nota, fuera de casa y comensales`, onclick: () => tools.openDayEditor(date) }, icon('more')),
     ),
@@ -260,8 +265,10 @@ function goWeek(delta) {
   transition(() => { ui.weekStart = target; render(); }, dir);
 }
 
+const canTransition = () => Boolean(document.startViewTransition) && !reduceMotion.matches;
+
 function transition(update, dir) {
-  if (!document.startViewTransition || reduceMotion.matches) return update();
+  if (!canTransition()) return update();
   document.documentElement.dataset.dir = dir;
   const t = document.startViewTransition(update);
   t.finished.catch(() => {}).finally(() => delete document.documentElement.dataset.dir);
@@ -1010,13 +1017,10 @@ function render() {
 }
 
 function onRoute() {
-  const next = viewFromHash();
-  if (next === ui.view) return;
-  ui.view = next;
-  ui.query = '';
-  animateNext = true;
-  render();
-  window.scrollTo(0, 0);
+  if (viewFromHash() === ui.view) return;
+  animateNext = !canTransition(); // con View Transitions, el fundido lo hace el navegador
+  // La vista se lee al ejecutar el cambio (no antes): si el hash cambia dos veces seguidas, gana el último
+  transition(() => { ui.view = viewFromHash(); ui.query = ''; render(); window.scrollTo(0, 0); }, 'fade');
 }
 
 /* ---------- Arranque ---------- */

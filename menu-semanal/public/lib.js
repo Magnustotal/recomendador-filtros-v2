@@ -608,7 +608,8 @@ export function decodeShare(text) {
 // WhatsApp usa *negrita*, _cursiva_, ~tachado~ y `código`: los quitamos de los nombres.
 const stripMarks = (s) => s.replace(/[*_~`]/g, '');
 
-export const WA_FORMATS = { full: 'Completo', short: 'Corto', lunch: 'Solo almuerzos', dinner: 'Solo cenas' };
+export const EMPTY_SLOT = 'sin planificar';
+export const WA_FORMATS = { full: 'Completo', short: 'Corto', lunch: 'Almuerzos', dinner: 'Cenas' };
 const SHORT_DAY = { Lunes: 'Lun', Martes: 'Mar', 'Miércoles': 'Mié', Jueves: 'Jue', Viernes: 'Vie', 'Sábado': 'Sáb', Domingo: 'Dom' };
 
 export function formatWhatsApp(weekStartISO, state, { includeEmpty = false, format = 'full' } = {}) {
@@ -630,7 +631,7 @@ export function formatWhatsApp(weekStartISO, state, { includeEmpty = false, form
       const text = parts.filter((p) => p.items.length).map((p) => `${MEAL_EMOJI[p.meal]} ${p.items.join(' + ')}${p.diners}`).join(' · ');
       const off = meta.off ? OFF_LABEL[meta.off] : '';
       const body = [off, text, note && `📝 ${note}`].filter(Boolean).join(' · ');
-      if (body || includeEmpty) blocks.push(`*${SHORT_DAY[dayName(date)]} ${parseISO(date).getDate()}:* ${body || '—'}`);
+      if (body || includeEmpty) blocks.push(`*${SHORT_DAY[dayName(date)]} ${parseISO(date).getDate()}:* ${body || EMPTY_SLOT}`);
       continue;
     }
     const lines = [];
@@ -638,7 +639,7 @@ export function formatWhatsApp(weekStartISO, state, { includeEmpty = false, form
     for (const p of parts) {
       const head = `${MEAL_EMOJI[p.meal]} *${MEAL_LABEL[p.meal]}:*`;
       if (p.items.length) lines.push(`${head} ${p.items.join(' + ')}${p.diners}`);
-      else if (includeEmpty && !meta.off) lines.push(`${head} —`);
+      else if (includeEmpty && !meta.off) lines.push(`${head} ${EMPTY_SLOT}`);
     }
     if (note) lines.push(`📝 ${note}`);
     if (lines.length) blocks.push([`📅 *${dayName(date)} ${shortDate(date)}*`, ...lines].join('\n'));

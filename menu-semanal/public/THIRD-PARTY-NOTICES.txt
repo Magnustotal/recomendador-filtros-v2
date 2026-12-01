@@ -56,3 +56,9 @@ SOFTWARE.
    Licencia Apache-2.0: ver public/vendor/pdfjs-LICENSE.txt y public/vendor/README.txt.
 
 3) Ilustraciones de estados vacíos (public/dom.js): dibujadas para esta app, sin terceros.
+
+4) Fuentes (public/fonts/), alojadas en la propia app. Ambas bajo SIL Open Font License 1.1 (uso comercial permitido; no se venden por separado):
+   - Fraunces, subconjunto latino, eje de peso. Copyright 2020 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces).
+     Obtenida del paquete npm @fontsource-variable/fraunces. Licencia completa: public/fonts/OFL-Fraunces.txt.
+   - Instrument Sans, subconjunto latino, eje de peso. Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans).
+     Obtenida del paquete npm @fontsource-variable/instrument-sans. Licencia completa: public/fonts/OFL-InstrumentSans.txt.

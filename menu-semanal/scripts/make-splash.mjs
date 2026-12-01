@@ -11,7 +11,7 @@ await mkdir(new URL('splash/', pub), { recursive: true });
 
 // [ancho CSS, alto CSS, ratio de píxeles] de iPhone en vertical
 const DEVICES = [[430, 932, 3], [393, 852, 3], [390, 844, 3], [375, 812, 3], [414, 896, 3], [414, 896, 2], [375, 667, 2], [414, 736, 3]];
-const THEMES = { light: '#FFF8F5' };
+const THEMES = { light: '#fef7ec' };
 
 const browser = await chromium.launch();
 const links = [];

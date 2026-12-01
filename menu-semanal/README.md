@@ -60,9 +60,13 @@ menu-semanal/
 - **Límites conocidos:** no hay recordatorios con la app cerrada (no hay notificaciones push); el arrastrar no funciona en todos los móviles; el aviso de versión nueva y la precarga de pdf.js sin conexión están implementados pero no los he probado en un dispositivo real; la imagen usa las fuentes y emojis del sistema.
 - **Pruebas:** `npm test` (unitarias) y `npm run e2e` (dos scripts: flujos generales y funciones nuevas, esta con axe-core para accesibilidad automática en las pantallas principales).
 
+## Diseño
+
+Sistema de diseño propio en `public/styles.css`; decisiones, contrastes y licencias en [`docs/diseno.md`](docs/diseno.md).
+
 ## Terceros y licencias
 
-Los iconos son de [Lucide](https://lucide.dev) (ISC; algunos derivan de Feather, MIT) y se copian como datos en `public/icons.js`, sin dependencia. Los textos de licencia están en `public/THIRD-PARTY-NOTICES.txt`, enlazado desde Ajustes; `npm test` comprueba que el aviso existe y que todos los iconos usados están definidos. Las ilustraciones de los estados vacíos son propias. pdf.js (Apache-2.0) va en `public/vendor/`.
+Los iconos son de [Lucide](https://lucide.dev) (ISC; algunos derivan de Feather, MIT) y se copian como datos en `public/icons.js`, sin dependencia. Las fuentes Fraunces e Instrument Sans (SIL OFL 1.1) están en `public/fonts/`. Los textos de licencia están en `public/THIRD-PARTY-NOTICES.txt`, enlazado desde Ajustes; `npm test` comprueba que el aviso existe y que todos los iconos usados están definidos. Las ilustraciones de los estados vacíos son propias. pdf.js (Apache-2.0) va en `public/vendor/`.
 
 ## Desplegar en Netlify
 
@@ -117,6 +121,7 @@ La versión vive en `public/version.js` (se muestra en **Ajustes**) y en `packag
 
 | Versión | Cambios |
 |---|---|
+| 2.2.0 | Rediseño visual: tokens OKLCH, tipografía propia alojada (Fraunces e Instrument Sans), isla de navegación flotante, tarjeta de día con número grande y comidas en filas, hoy a doble ancho en pantallas anchas, View Transitions entre pestañas, movimiento sin rebotes y comprobaciones de maquetación en ocho anchos. Detalle en `docs/diseno.md` |
 | 2.1.1 | Revisión de pantallas: leyenda del editor de platos sin solaparse, selector de formato de WhatsApp más ajustado, barra de filtros de Platos contenida en escritorio, menú de plato con iconos y títulos de diálogo con menos interlínea; se quita un import sin uso y se añade una prueba de que el service worker precachea todos los módulos |
 | 2.1.0 | Iconos SVG de Lucide en la navegación y los botones (con `THIRD-PARTY-NOTICES.txt`), ilustraciones propias en los estados vacíos, esqueleto de carga para la IA y pulsación más táctil en los botones |
 | 2.0.0 | Gran actualización: días con nota/fuera de casa/comensales, mover/copiar/arrastrar, plantillas, vista de mes, grupos de alimentos y reglas de equilibrio, favoritos/tiempo/receta/ingredientes/congelados con filtros, estadísticas, formatos de WhatsApp, imagen y `.ics`, traspaso por código, avisos (copia, congelados, versión nueva), platos de ejemplo, pdf.js precargado, pruebas con axe-core |

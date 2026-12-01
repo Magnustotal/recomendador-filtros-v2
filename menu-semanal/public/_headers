@@ -23,3 +23,7 @@
 /vendor/pdf.worker.min.mjs
   Content-Type: text/javascript
   Cache-Control: public, max-age=604800
+
+/fonts/*
+  Content-Type: font/woff2
+  Cache-Control: public, max-age=604800

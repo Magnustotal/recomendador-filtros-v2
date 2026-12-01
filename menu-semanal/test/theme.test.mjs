@@ -32,3 +32,28 @@ test('el service worker precachea todos los módulos JS locales que importa la a
   }
   for (const m of modules) assert.ok(core.includes(m), `${m} no está en CORE`);
 });
+
+test('las fuentes propias existen, están precacheadas y tienen su licencia citada', () => {
+  const css = read('styles.css');
+  const sw = read('sw.js');
+  const notices = read('THIRD-PARTY-NOTICES.txt');
+  const files = [...css.matchAll(/url\('(fonts\/[^']+)'\)/g)].map((m) => m[1]);
+  assert.equal(files.length, 2);
+  for (const f of files) {
+    assert.ok(readFileSync(new URL(`../public/${f}`, import.meta.url)).length > 10_000, f);
+    assert.ok(sw.includes(`'${f}'`), `${f} no está en el precache`);
+    assert.ok(read('index.html').includes(`href="${f}"`), `${f} no se precarga en index.html`);
+  }
+  assert.match(notices, /Fraunces/);
+  assert.match(notices, /Instrument Sans/);
+  assert.match(notices, /SIL Open Font License/);
+});
+
+test('el CSS respeta las reglas de diseño: sin texto con degradado, sin desenfoque decorativo, sin bandas laterales y sin rebotes', () => {
+  const css = read('styles.css');
+  assert.ok(!/background-clip:\s*text/.test(css), 'texto con degradado');
+  assert.ok(!/backdrop-filter/.test(css), 'desenfoque de fondo');
+  assert.ok(!/border-(left|right)\s*:/.test(css), 'banda lateral de color');
+  assert.ok(!/linear\(\s*0\s*,/.test(css), 'curva de rebote (spring)');
+  assert.ok(!/#fff\b|#000\b/i.test(css.replace(/%23/g, '')), 'blanco o negro puros');
+});

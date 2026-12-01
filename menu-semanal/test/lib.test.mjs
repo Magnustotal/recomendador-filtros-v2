@@ -174,7 +174,7 @@ test('formatWhatsApp: huecos vacíos y semana vacía', () => {
   let s = dishState({ a: ['Sopa', '2026-01-01'] });
   s = addToSlot(s, '2026-09-29', 'dinner', 'a');
   const full = formatWhatsApp('2026-09-28', s, { includeEmpty: true });
-  assert.match(full, /📅 \*Lunes 28 sep\*\n☀️ \*Almuerzo:\* —\n🌙 \*Cena:\* —/);
+  assert.match(full, /📅 \*Lunes 28 sep\*\n☀️ \*Almuerzo:\* sin planificar\n🌙 \*Cena:\* sin planificar/);
   assert.match(full, /🌙 \*Cena:\* 🍲 Sopa/);
   assert.match(formatWhatsApp('2026-10-05', s), /Aún no hay comidas planificadas/);
 });

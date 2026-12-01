@@ -1,27 +1,10 @@
 // Prueba de extremo a extremo en Chromium. Requiere Playwright (npm i -D playwright).
 // Uso: node test/e2e.mjs
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { startServer } from './static-server.mjs';
 import { VERSION } from '../public/version.js';
 
-const ROOT = fileURLToPath(new URL('../public/', import.meta.url));
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-
-const server = createServer(async (req, res) => {
-  let path = normalize(new URL(req.url, 'http://x').pathname).replace(/^(\.\.[/\\])+/, '');
-  if (path.endsWith('/')) path += 'index.html';
-  try {
-    const file = await readFile(join(ROOT, path));
-    res.writeHead(200, { 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(file);
-  } catch {
-    res.writeHead(404).end();
-  }
-});
-await new Promise((r) => server.listen(0, r));
-const base = `http://localhost:${server.address().port}/`;
+const { server, base } = await startServer();
 
 let failed = 0;
 const check = (cond, msg) => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'} - ${msg}`); };
@@ -217,8 +200,8 @@ check(await page.locator('.item').count() >= 3, 'funciona sin conexión');
   {
     // Aunque el sistema esté en oscuro, la app sigue clara
     const [c, p] = await open(390, 844, { colorScheme: 'dark' });
-    const look = await p.evaluate(() => ({ scheme: getComputedStyle(document.documentElement).colorScheme, bg: getComputedStyle(document.body).backgroundColor, field: (() => { const i = document.createElement('input'); document.body.append(i); const bgc = getComputedStyle(i).backgroundColor; i.remove(); return bgc; })() }));
-    check(look.scheme === 'light' && look.bg === 'rgb(255, 248, 245)', `sistema en oscuro → la app sigue clara (${look.bg})`);
+    const look = await p.evaluate(() => ({ scheme: getComputedStyle(document.documentElement).colorScheme, bg: (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 1; const g = cv.getContext('2d'); g.fillStyle = getComputedStyle(document.body).backgroundColor; g.fillRect(0, 0, 1, 1); const [r, gg, b] = g.getImageData(0, 0, 1, 1).data; return `rgb(${r}, ${gg}, ${b})`; })(), field: (() => { const i = document.createElement('input'); document.body.append(i); const bgc = getComputedStyle(i).backgroundColor; i.remove(); return bgc; })() }));
+    check(look.scheme === 'light' && look.bg === 'rgb(254, 247, 236)', `sistema en oscuro → la app sigue clara (${look.bg})`);
     const kitchen = await p.evaluate(() => ({ stripe: getComputedStyle(document.querySelector('.day'), '::before').content, gingham: getComputedStyle(document.body).backgroundImage.includes('linear-gradient'), garnish: !!document.querySelector('.garnish[aria-hidden=true]') }));
     check(kitchen.stripe !== 'none' && kitchen.gingham && kitchen.garnish, 'motivos de cocina presentes (vichy, tira de paño, verduras)');
     await c.close();

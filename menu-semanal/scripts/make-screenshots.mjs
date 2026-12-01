@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 
 const ROOT = fileURLToPath(new URL('../public/', import.meta.url));
 const OUT = join(ROOT, 'screenshots');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 await mkdir(OUT, { recursive: true });
 
 const server = createServer(async (req, res) => {
