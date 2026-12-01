@@ -7,10 +7,8 @@ import {
 } from './lib.js';
 import { VERSION } from './version.js';
 import { $, h, icon, illustration, plural } from './dom.js';
-import { CARTA_SCHEMA, DEFAULT_MODEL, MAX_IMAGES, askGemini, buildCartaPrompt, buildPrompt, parseCombos, parseSuggestions, serverStatus } from './ai.js';
 import { createWeekTools } from './week-tools.js';
 import { createExtras } from './extras.js';
-import { PdfError, detectMenuDates, extractPdfText, hasWeekdayNames } from './menu-pdf.js';
 
 const view = $('#view');
 const dlg = $('#dlg');
@@ -35,6 +33,8 @@ function loadState() {
     return emptyState();
   }
 }
+
+try { localStorage.removeItem('menu-semanal:ai'); } catch { /* sin almacenamiento */ } // restos del antiguo asistente (código de acceso)
 
 let state = loadState();
 let persistAsked = false;
@@ -153,7 +153,6 @@ function renderWeek() {
     h('div', { class: 'extra' },
       offset !== 0 && h('button', { class: 'btn text small', type: 'button', 'data-fk': 'today', onclick: () => goWeek(0) }, 'Ir a hoy'),
       canCopy && h('button', { class: 'btn tonal small', type: 'button', onclick: repeatPreviousWeek }, 'Repetir semana anterior'),
-      h('button', { class: 'btn tonal small', type: 'button', 'data-fk': 'balance', onclick: openBalance }, '🥗 Cenas según la guardería'),
       h('button', { class: 'btn tonal small', type: 'button', onclick: () => tools.openTemplates() }, icon('template'), 'Plantillas'),
       h('button', { class: 'btn tonal small', type: 'button', onclick: () => tools.openMonth() }, icon('month'), 'Mes'),
     ),
@@ -411,325 +410,6 @@ function openShare() {
   );
 }
 
-/* ---------- Asistente de cenas (Gemini) ---------- */
-
-const AI_STORE = 'menu-semanal:ai'; // código de acceso y preferencias: fuera de las copias de seguridad
-
-function loadAi() {
-  let o = {};
-  try { o = JSON.parse(readStorage(AI_STORE) ?? '{}') ?? {}; } catch { /* vacío */ }
-  const clean = {
-    accessCode: typeof o.accessCode === 'string' ? o.accessCode : '',
-    model: typeof o.model === 'string' && o.model.trim() ? o.model.trim() : DEFAULT_MODEL,
-    notes: typeof o.notes === 'string' ? o.notes : '',
-  };
-  // Versiones anteriores guardaban aquí la clave de Google: ya no debe quedarse en el móvil.
-  if ('key' in o) writeStorage(AI_STORE, JSON.stringify(clean));
-  return clean;
-}
-const saveAi = (patch) => writeStorage(AI_STORE, JSON.stringify({ ...loadAi(), ...patch }));
-
-function aiHelp() {
-  return h('div', { class: 'ai-help' },
-    h('p', {}, 'Las peticiones pasan por el servidor de la app, que guarda la clave de Gemini; en este móvil no se guarda ninguna clave.'),
-    h('p', {}, 'Al pedir sugerencias se envían a Google el menú o la foto, las sugerencias de cena que subas, tus notas, los nombres de las cenas ya planeadas y de tus platos guardados; en el nivel gratuito, según sus términos actuales, Google puede usarlos para mejorar sus productos. No incluyas nombres de niños.'),
-  );
-}
-
-function codeForm({ onSaved }) {
-  const input = h('input', { class: 'field', type: 'password', name: 'codigo-acceso', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Código de acceso', placeholder: 'Código de acceso…' });
-  return h('form', {
-    class: 'ai-key',
-    onsubmit: (e) => {
-      e.preventDefault();
-      const accessCode = input.value.trim();
-      if (!accessCode) return toast('Escribe el código de acceso.', { error: true });
-      if (!saveAi({ accessCode })) return toast('No se pudo guardar el código en este dispositivo.', { error: true });
-      input.value = '';
-      onSaved();
-    },
-  }, input, h('button', { class: 'btn tonal', type: 'submit' }, 'Guardar código'));
-}
-
-function promptCode(message) {
-  openDialog(
-    h('div', { class: 'dlg' },
-      dialogHead('Código de acceso', message),
-      codeForm({ onSaved: openBalance }),
-    ),
-    { sheet: true },
-  );
-}
-
-/** Foto → JPEG de hasta 1600 px en base64 (menos peso, formato que Gemini acepta). */
-async function fileToJpeg(file) {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close?.();
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
-  const data = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(',')[1]);
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-  return { name: file.name, mime: 'image/jpeg', data };
-}
-
-function openBalance() {
-  const dateInfo = (date) => ({ date, name: dayName(date).toLowerCase(), label: shortDate(date) });
-  const menu = h('textarea', { class: 'field compact', name: 'menu-guarderia', rows: '6', 'aria-label': 'Menú del mediodía de la guardería o carta', placeholder: 'Pega aquí el menú (lunes: lentejas y pollo…) o la carta de un restaurante…' });
-  const dinnerBox = h('textarea', { class: 'field compact short', name: 'sugerencias-cena', rows: '3', 'aria-label': 'Sugerencias de cena del catering (opcional)', placeholder: 'Opcional: sugerencias de cena del catering (pega el texto o sube su PDF) para contrastarlas…' });
-  const notes = h('input', { class: 'field', type: 'text', name: 'notas', maxlength: '300', autocomplete: 'off', 'aria-label': 'Notas (opcional)', placeholder: 'Notas: alergias, edades…', value: loadAi().notes });
-  const chips = h('div', { class: 'items' });
-  const status = h('p', { class: 'ai-status', role: 'status' });
-  const results = h('div', { class: 'ai-results' });
-  const go = h('button', { class: 'btn', type: 'submit' }, '✨ Sugerir cenas');
-  const images = [];
-  let controller;
-
-  const renderChips = () => chips.replaceChildren(...images.map((im, i) => h('span', { class: 'item' },
-    `🖼️ ${im.name}`,
-    h('button', { class: 'x', type: 'button', 'aria-label': `Quitar ${im.name}`, onclick: () => { images.splice(i, 1); renderChips(); } }, icon('close')),
-  )));
-  const picker = h('input', {
-    type: 'file', accept: 'image/*', multiple: true, hidden: true,
-    onchange: async (e) => {
-      const files = [...e.target.files];
-      e.target.value = '';
-      for (const file of files) {
-        if (images.length >= MAX_IMAGES) { toast(`Máximo ${MAX_IMAGES} fotos`); break; }
-        try { images.push(await fileToJpeg(file)); } catch { toast(`No pude leer ${file.name}. Usa una foto JPG o PNG.`, { error: true }); }
-      }
-      renderChips();
-    },
-  });
-
-  const fail = (message) => { status.className = 'ai-status error'; status.textContent = message; };
-  const info = (message) => { status.className = 'ai-status'; status.textContent = message; };
-
-  async function loadPdf(file, target) {
-    if (!file) return;
-    // «sugerencias_de_cena_octubre.pdf» subido por el botón del mediodía va a su sitio
-    const asDinner = target === 'dinner' || /cena|sugerencia/.test(normalizeName(file.name));
-    const box = asDinner ? dinnerBox : menu;
-    info('Leyendo PDF…');
-    try {
-      const { text, pages } = await extractPdfText(file);
-      box.value = box.value.trim() ? `${box.value.trim()}\n\n${text}` : text;
-      const found = detectMenuDates(`${menu.value}\n${dinnerBox.value}`, todayISO());
-      const tail = found.length
-        ? `: ${plural(found.length, 'día', 'días')}, del ${shortDate(found[0])} al ${shortDate(found.at(-1))}`
-        : hasWeekdayNames(box.value)
-          ? `. Se usará la semana visible (${weekRangeLabel(ui.weekStart)})`
-          : asDinner ? '' : '. Parece una carta de restaurante: te propondré cenas equilibradas con sus platos';
-      info(`PDF leído como ${asDinner ? 'sugerencias de cena' : 'menú del mediodía'} (${plural(pages, 'página', 'páginas')})${tail}. Revisa el texto y pulsa «Sugerir cenas».`);
-    } catch (err) {
-      fail(err instanceof PdfError ? err.message : 'No se pudo leer el PDF. Si estás sin conexión, ábrelo antes una vez con internet.');
-    }
-  }
-  const pdfInput = (role) => h('input', {
-    type: 'file', accept: 'application/pdf,.pdf', hidden: true, 'data-role': role,
-    onchange: (e) => { const file = e.target.files[0]; e.target.value = ''; loadPdf(file, role); },
-  });
-  const pdfLunch = pdfInput('lunch');
-  const pdfDinner = pdfInput('dinner');
-
-  function renderResults(list) {
-    const entries = list.map((x) => {
-      const options = [{ name: x.dinner, label: 'Añadir a la cena', on: '✓ Añadida (quitar)' }];
-      if (x.catering) options.push({ name: x.catering, label: 'Usar la del catering', on: '✓ Catering añadido (quitar)' });
-      if (x.savedDish) options.push({ name: x.savedDish, label: `Usar «${x.savedDish}»`, on: `✓ «${x.savedDish}» añadido (quitar)` });
-      return { s: x, date: x.date, options: options.map((o) => ({ ...o, id: null, pre: false })) };
-    });
-    const paint = (o) => {
-      o.btn.textContent = o.pre ? 'Ya estaba en la cena' : o.id ? o.on : o.label;
-      o.btn.disabled = o.pre;
-      o.btn.setAttribute('aria-pressed', String(Boolean(o.id)));
-    };
-    const add = (x, o, base) => {
-      const r = upsertDishByName(base, o.name); // un plato guardado se reutiliza, no se duplica
-      if (slotIds(r.state, x.date, 'dinner').includes(r.id)) { o.pre = true; return r.state; }
-      o.id = r.id;
-      return addToSlot(r.state, x.date, 'dinner', r.id);
-    };
-    const toggle = (x, o) => {
-      if (o.id) { commit(removeFromSlot(state, x.date, 'dinner', o.id)); o.id = null; } else commit(add(x, o, state));
-      paint(o);
-    };
-    const addAll = () => {
-      let next = state;
-      for (const x of entries) { const o = x.options[0]; if (!o.id && !o.pre) next = add(x, o, next); }
-      commit(next);
-      entries.forEach((x) => paint(x.options[0]));
-    };
-    const fit = { bien: '✓ Equilibra el mediodía', mejorable: '⚠ Mejorable' };
-    results.replaceChildren(
-      h('div', { class: 'ai-summary' },
-        h('p', {}, `${plural(entries.length, 'cena sugerida', 'cenas sugeridas')} · del ${shortDate(entries[0].date)} al ${shortDate(entries.at(-1).date)}`),
-        h('button', { class: 'btn', type: 'button', onclick: addAll }, 'Añadir todas'),
-      ),
-      ...entries.map((x) => h('article', { class: 'ai-card' },
-        h('h3', {}, `${dayName(x.date)} ${shortDate(x.date)}`),
-        x.s.daycare && h('p', { class: 'meta' }, `Guardería: ${x.s.daycare}`),
-        x.s.catering && h('p', { class: 'meta' }, `Catering propone: ${x.s.catering}`, fit[x.s.cateringFit] && h('span', { class: `fit ${x.s.cateringFit}` }, fit[x.s.cateringFit])),
-        h('p', { class: 'dish' }, `${guessEmoji(x.s.dinner)} ${x.s.dinner}`),
-        x.s.reason && h('p', { class: 'why' }, x.s.reason),
-        h('div', { class: 'ai-actions' }, x.options.map((o) => {
-          o.btn = h('button', { class: 'btn tonal small', type: 'button', onclick: () => toggle(x, o) });
-          paint(o);
-          return o.btn;
-        })),
-      )),
-      h('p', { class: 'ai-help' }, 'Sugerencias orientativas generadas por IA; ante dudas de alimentación infantil consulta con tu pediatra.'),
-    );
-  }
-
-  function renderCombos(list) {
-    const week = weekDays(ui.weekStart);
-    const firstFree = week.find((d) => !slotIds(state, d, 'dinner').length) ?? week[0];
-    results.replaceChildren(
-      ...list.map((c) => {
-        const select = h('select', { class: 'field select', 'aria-label': `Día para «${c.title}»` },
-          week.map((d) => h('option', { value: d, selected: d === firstFree }, `${dayName(d)} ${shortDate(d)}`)));
-        const name = c.items.join(' + ');
-        const btn = h('button', { class: 'btn tonal small', type: 'button' }, 'Añadir a la cena');
-        btn.addEventListener('click', () => {
-          const r = upsertDishByName(state, name);
-          commit(addToSlot(r.state, select.value, 'dinner', r.id));
-          btn.textContent = `✓ Añadida al ${dayName(select.value).toLowerCase()}`;
-        });
-        return h('article', { class: 'ai-card' },
-          h('h3', {}, c.title),
-          h('ul', { class: 'ai-items' }, c.items.map((i) => h('li', {}, `${guessEmoji(i)} ${i}`))),
-          c.reason && h('p', { class: 'why' }, c.reason),
-          select,
-          btn,
-        );
-      }),
-      h('p', { class: 'ai-help' }, 'Sugerencias orientativas generadas por IA a partir de la carta; ante dudas de alimentación consulta con un profesional.'),
-    );
-  }
-
-  async function submit(e) {
-    e.preventDefault();
-    const menuText = menu.value.trim();
-    const cateringText = dinnerBox.value.trim();
-    if (!menuText && !images.length) return fail(cateringText ? 'Añade también el menú del mediodía de la guardería (texto, foto o PDF) para poder contrastar.' : 'Pega el menú o añade una foto.');
-    const ai = loadAi();
-    saveAi({ notes: notes.value });
-    // Modo calendario si el texto trae «Lunes 5»...; carta si no hay días ni foto; si no, la semana visible.
-    const found = detectMenuDates(`${menuText}\n${cateringText}`, todayISO());
-    const carta = !found.length && !images.length && !cateringText && !hasWeekdayNames(menuText);
-    // Base de datos de la familia: sus platos guardados (primero los de cena)
-    const savedDishes = Object.values(state.dishes)
-      .sort((a, b) => Number(b.meals.includes('dinner')) - Number(a.meals.includes('dinner')) || a.name.localeCompare(b.name, 'es'))
-      .map((d) => d.name);
-    const dates = (found.length ? found : weekDays(ui.weekStart)).map(dateInfo);
-    const planned = Object.fromEntries(dates.map((d) => [d.date, slotIds(state, d.date, 'dinner').map((id) => state.dishes[id]?.name).filter(Boolean)]));
-    controller = new AbortController();
-    go.disabled = true;
-    status.className = 'ai-status';
-    status.textContent = 'Pensando…';
-    results.replaceChildren(h('div', { class: 'skeleton', 'aria-hidden': 'true' }), h('div', { class: 'skeleton short', 'aria-hidden': 'true' }));
-    try {
-      const text = await askGemini({
-        accessCode: ai.accessCode, model: ai.model, images, signal: controller.signal,
-        schema: carta ? CARTA_SCHEMA : undefined,
-        onRetry: (n, max) => { status.textContent = `Gemini va saturado; reintentando (${n}/${max})…`; },
-        onFallback: (m) => { status.textContent = `Gemini sigue saturado; probando con un modelo más ligero (${m})…`; },
-        prompt: carta
-          ? buildCartaPrompt({ menuText, notes: notes.value })
-          : buildPrompt({ dates, menuText, hasImages: images.length > 0, notes: notes.value, planned, cateringText, savedDishes, rules: state.rules.map(ruleText) }),
-      });
-      if (carta) renderCombos(parseCombos(text));
-      else renderResults(parseSuggestions(text, dates.map((d) => d.date), savedDishes.slice(0, 80)));
-      status.textContent = '';
-    } catch (err) {
-      if (err.kind === 'code') promptCode(err.message);
-      else if (err.kind !== 'abort') fail(err.message || 'Algo salió mal.');
-    } finally {
-      results.querySelectorAll('.skeleton').forEach((n) => n.remove());
-      go.disabled = false;
-    }
-  }
-
-  dlg.addEventListener('close', () => controller?.abort(), { once: true });
-  openDialog(
-    h('form', { class: 'dlg', onsubmit: submit },
-      dialogHead('Cenas según el menú', 'Pega el menú de la guardería, súbelo en foto o en PDF (también vale la carta de un restaurante). Si tienes las sugerencias de cena del catering, añádelas y Gemini las contrasta con el mediodía y con tus platos guardados.'),
-      h('p', { class: 'field-label' }, 'Menú del mediodía'),
-      menu,
-      h('div', { class: 'buttons start' },
-        h('button', { class: 'btn outline small', type: 'button', onclick: () => pdfLunch.click() }, '📄 Menú en PDF'),
-        h('button', { class: 'btn outline small', type: 'button', onclick: () => picker.click() }, '📷 Añadir foto'),
-        pdfLunch, picker),
-      chips,
-      h('p', { class: 'field-label' }, 'Sugerencias de cena del catering (opcional)'),
-      dinnerBox,
-      h('div', { class: 'buttons start' },
-        h('button', { class: 'btn outline small', type: 'button', onclick: () => pdfDinner.click() }, '📄 Sugerencias en PDF'),
-        pdfDinner),
-      notes,
-      h('div', { class: 'buttons' }, go),
-      status,
-      results,
-    ),
-    { sheet: true },
-  );
-}
-
-function aiCard() {
-  const ai = loadAi();
-  const status = h('p', { class: 'ai-status', role: 'status' });
-  const model = h('input', {
-    class: 'field', type: 'text', name: 'modelo', autocomplete: 'off', spellcheck: 'false', value: ai.model, 'aria-label': 'Modelo de Gemini',
-    onchange: () => { saveAi({ model: model.value.trim() || DEFAULT_MODEL }); toast('Modelo guardado'); },
-  });
-  const test = async () => {
-    const current = loadAi();
-    status.className = 'ai-status';
-    status.textContent = 'Probando…';
-    let used = current.model;
-    try {
-      const text = await askGemini({
-        accessCode: current.accessCode, model: current.model, prompt: 'Responde solo con la palabra OK.', structured: false,
-        onRetry: (n, max) => { status.textContent = `Gemini va saturado; reintentando (${n}/${max})…`; },
-        onFallback: (m) => { used = m; status.textContent = `Gemini sigue saturado; probando con ${m}…`; },
-      });
-      status.textContent = text ? `✅ Conexión correcta con ${used}${used === current.model ? '' : ' (el modelo elegido está saturado ahora mismo)'}.` : 'La respuesta llegó vacía.';
-    } catch (err) {
-      status.className = 'ai-status error';
-      status.textContent = err.message;
-    }
-  };
-  const server = h('p', { class: 'ai-status', role: 'status' }, 'Comprobando el servidor…');
-  const codeSlot = h('div', {});
-  serverStatus().then((st) => {
-    if (!st) { server.className = 'ai-status error'; server.textContent = 'No encuentro el servidor de IA (/api/gemini). Despliega el sitio desde Git, no con el zip de Netlify Drop.'; return; }
-    if (!st.configured) { server.className = 'ai-status error'; server.textContent = 'Falta la variable GEMINI_API_KEY en Netlify (con alcance «Functions»), y volver a desplegar.'; return; }
-    server.textContent = `✅ Servidor listo${st.accessCode ? '. Pide código de acceso.' : '.'}`;
-    if (st.accessCode) codeSlot.replaceChildren(ai.accessCode ? h('p', {}, 'Código guardado en este móvil. Escribe otro para cambiarlo.') : h('span', {}), codeForm({ onSaved: () => { render(); toast('Código guardado'); } }));
-  });
-
-  return h('section', { class: 'card' },
-    h('h2', {}, '🥗 Asistente de cenas (Gemini)'),
-    h('p', {}, 'Pásale el menú de la guardería (texto o foto) y te propone qué cenar para equilibrar la semana.'),
-    aiHelp(),
-    server,
-    codeSlot,
-    h('details', { class: 'ai-adv' }, h('summary', {}, 'Modelo avanzado'), model),
-    h('div', { class: 'actions' },
-      h('button', { class: 'btn tonal', type: 'button', onclick: test }, 'Probar conexión'),
-    ),
-    status,
-  );
-}
-
 /* ---------- Platos ---------- */
 
 const FILTERS = [['all', 'Todos'], ['favorite', '⭐ Favoritos'], ['quick', '⏱️ Rápidos (hasta 30 min)'], ['frozen', '🧊 Congelados'], ...TAG_IDS.map((t) => [`tag:${t}`, `${TAGS[t].emoji} ${TAGS[t].label}`])];
@@ -913,7 +593,6 @@ function renderSettings() {
       ),
     ),
     extras.rulesCard(),
-    aiCard(),
     extras.transferCard(),
     !isStandalone() && h('section', { class: 'card' },
       h('h2', {}, 'Instalar en el móvil'),
@@ -981,16 +660,14 @@ async function restoreState(next) {
 async function resetAll() {
   const ok = await confirmDialog({
     title: '¿Borrar todo?',
-    body: 'Se eliminarán todos tus platos y menús de este móvil, y tus preferencias del asistente. Considera exportar una copia antes.',
+    body: 'Se eliminarán todos tus platos y menús de este móvil. Considera exportar una copia antes.',
     confirmLabel: 'Borrar todo',
     danger: true,
   });
   if (!ok) return;
   const prev = state;
-  const prevAi = readStorage(AI_STORE);
-  try { localStorage.removeItem(AI_STORE); } catch { /* sin almacenamiento */ }
   commit(emptyState());
-  toast('Datos borrados', { label: 'Deshacer', onClick: () => { if (prevAi) writeStorage(AI_STORE, prevAi); commit(prev); } });
+  toast('Datos borrados', { label: 'Deshacer', onClick: () => commit(prev) });
 }
 
 /* ---------- Render principal ---------- */

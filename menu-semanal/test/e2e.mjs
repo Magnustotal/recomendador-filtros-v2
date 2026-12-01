@@ -15,7 +15,6 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(e.message));
-await page.route('**/api/gemini', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ configured: true, accessCode: false }) }));
 
 const day = (i) => page.locator('.day').nth(i);
 const addDish = async (i, meal, name) => {
@@ -209,33 +208,17 @@ check(await page.locator('.item').count() >= 3, 'funciona sin conexión');
   await page.locator('.nav-item[data-view=week]').click();
 }
 
-// Cabecera centrada y decoración de lado a lado; asistente de cenas con Gemini simulado
+// Cabecera centrada y decoración de lado a lado
 {
-  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   const mk = (id, name, meals = []) => ({ id, name, emoji: '', meals, createdAt: '2026-01-01' });
   const seed = { version: 1, dishes: { a: mk('a', 'Macarrones') }, plan: { '2026-09-28': { lunch: ['a'] } } };
-  const gemini = { requests: [], mode: 'ok', accessCode: false };
-  const reply = (text) => ({ id: 'v1_t', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text }] }] });
-  const SUGGESTIONS = { days: [
-    { date: '2026-09-29', daycare: 'Lentejas con arroz', dinner: 'Pescado blanco a la plancha con verduras', reason: 'Tras legumbres, proteína ligera y verdura.' },
-    { date: '2026-09-30', daycare: 'Pollo con patatas', dinner: 'Carne de cerdo con puré de patata', reason: 'Cambia de proteína respecto al pollo.' },
-  ] };
-  const aiErrors = [];
+  const consoleErrors = [];
   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-ES', acceptDownloads: true });
   const p = await c.newPage();
-  p.on('console', (m) => m.type() === 'error' && aiErrors.push(m.text()));
-  p.on('pageerror', (e) => aiErrors.push(e.message));
+  p.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  p.on('pageerror', (e) => consoleErrors.push(e.message));
   await p.clock.setFixedTime(new Date('2026-09-29T10:00:00'));
   await p.addInitScript((st) => { if (!localStorage.getItem('menu-semanal:v1')) localStorage.setItem('menu-semanal:v1', JSON.stringify(st)); }, seed);
-  await p.route('**/api/gemini', async (route) => {
-    const req = route.request();
-    if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ configured: true, accessCode: gemini.accessCode }) });
-    gemini.requests.push({ url: req.url(), headers: req.headers(), body: req.postDataJSON() });
-    if (gemini.mode === '403') return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { code: 'upstream', message: 'API key not valid' } }) });
-    if (gemini.accessCode && req.headers()['x-access-code'] !== 'familia') return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: gemini.accessCode && !req.headers()['x-access-code'] ? 'code_required' : 'bad_code', message: 'x' } }) });
-    const isTest = JSON.stringify(req.postDataJSON().input).includes('Responde solo con la palabra OK');
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reply(isTest ? 'OK' : JSON.stringify(SUGGESTIONS))) });
-  });
   await p.goto(base);
   await p.waitForSelector('.day');
 
@@ -266,249 +249,19 @@ check(await page.locator('.item').count() >= 3, 'funciona sin conexión');
     await d.close();
   }
 
-  // sin clave en la app: se abre directamente el formulario (la clave vive en Netlify)
-  await p.locator('[data-fk=balance]').click();
-  await p.waitForSelector('#dlg textarea[name=menu-guarderia]');
-  check(!(await p.locator('#dlg').innerText()).includes('Conecta Gemini') && await p.locator('#dlg input[type=password]').count() === 0, 'sin pedir ninguna clave: el asistente abre el formulario del menú');
-
-  // vacío → aviso; con menú + foto → petición correcta
-  await p.locator('#dlg button', { hasText: 'Sugerir cenas' }).click();
-  check((await p.locator('#dlg .ai-status').innerText()).includes('Pega el menú'), 'pide menú o foto si está vacío');
-  await p.fill('#dlg textarea[name=menu-guarderia]', 'lunes: lentejas con arroz\nmartes: pollo con patatas');
-  await p.fill('#dlg input[name=notas]', 'sin frutos secos');
-  await p.setInputFiles('#dlg input[accept="image/*"]', { name: 'menu.png', mimeType: 'image/png', buffer: PNG });
-  await p.waitForSelector('#dlg .item');
-  await p.locator('#dlg button', { hasText: 'Sugerir cenas' }).click();
-  await p.waitForSelector('#dlg .ai-card');
-  const req = gemini.requests.at(-1);
-  check(new URL(req.url).pathname === '/api/gemini' && !req.headers['x-goog-api-key'] && !JSON.stringify(req.body).includes('AIza') && !req.headers['x-access-code'], 'petición al servidor propio /api/gemini, sin clave en el navegador');
-  check(req.body.input[0].text.includes('lunes: lentejas con arroz') && req.body.input[0].text.includes('sin frutos secos') && req.body.input[0].text.includes('martes 29 sep'), 'el prompt lleva menú, notas y fechas de la semana');
-  check(req.body.input[1]?.type === 'image' && req.body.input[1].mime_type === 'image/jpeg' && req.body.input[1].data.length > 20, 'la foto viaja como imagen JPEG base64');
-  check(req.body.response_format?.mime_type === 'application/json', 'pide salida JSON estructurada');
-  check(await p.locator('#dlg .ai-card').count() === 2, 'muestra una tarjeta por día sugerido');
-
-  // añadir / quitar / añadir todas
-  const dinner = (date) => p.locator(`.day[data-date="${date}"] .slot.dinner`).innerText();
-  await p.locator('#dlg .ai-card').first().locator('button').click();
-  check((await dinner('2026-09-29')).includes('Pescado blanco a la plancha con verduras'), 'añadir sugerencia a la cena del día correcto');
-  await p.locator('#dlg .ai-card').first().locator('button').click();
-  check(!(await dinner('2026-09-29')).includes('Pescado blanco'), 'volver a pulsar la quita');
-  await p.locator('#dlg button', { hasText: 'Añadir todas' }).click();
-  check((await dinner('2026-09-29')).includes('Pescado blanco') && (await dinner('2026-09-30')).includes('Carne de cerdo con puré de patata'), '«Añadir todas» rellena las cenas');
-  await p.keyboard.press('Escape');
-
-  // errores: 403 → mensaje claro
-  gemini.mode = '403';
-  await p.locator('[data-fk=balance]').click();
-  await p.fill('#dlg textarea[name=menu-guarderia]', 'lunes: lentejas');
-  await p.locator('#dlg button', { hasText: 'Sugerir cenas' }).click();
-  await p.waitForFunction(() => document.querySelector('#dlg .ai-status.error'));
-  check((await p.locator('#dlg .ai-status').innerText()).includes('GEMINI_API_KEY'), 'error 403 explicado en español (apunta a la variable de Netlify)');
-  await p.keyboard.press('Escape');
-  gemini.mode = 'ok';
-
-  // código de acceso: el servidor lo pide → diálogo, se guarda en el móvil y se reintenta
-  gemini.accessCode = true;
-  await p.locator('[data-fk=balance]').click();
-  await p.fill('#dlg textarea[name=menu-guarderia]', 'lunes: lentejas');
-  await p.locator('#dlg button', { hasText: 'Sugerir cenas' }).click();
-  await p.waitForSelector('#dlg input[name=codigo-acceso]');
-  check(true, 'si el servidor pide código de acceso, la app lo solicita');
-  await p.fill('#dlg input[name=codigo-acceso]', 'familia');
-  await p.locator('#dlg button', { hasText: 'Guardar código' }).click();
-  await p.waitForSelector('#dlg textarea[name=menu-guarderia]');
-  await p.fill('#dlg textarea[name=menu-guarderia]', 'lunes: lentejas');
-  await p.locator('#dlg button', { hasText: 'Sugerir cenas' }).click();
-  await p.waitForSelector('#dlg .ai-card');
-  check(gemini.requests.at(-1).headers['x-access-code'] === 'familia', 'con el código guardado la petición lo envía en la cabecera');
-  await p.keyboard.press('Escape');
-
-  // Ajustes: estado del servidor, probar conexión, copia sin secretos, sin clave
-  await p.locator('.nav-item[data-view=settings]').click();
-  await p.waitForSelector('.ai-key');
-  check((await p.locator('main').innerText()).includes('Servidor listo') && await p.locator('main input[name=gemini-key]').count() === 0, 'Ajustes muestra el estado del servidor y ya no pide clave');
-  await p.locator('button', { hasText: 'Probar conexión' }).click();
-  await p.waitForFunction(() => [...document.querySelectorAll('.ai-status')].some((e) => e.textContent.includes('Conexión correcta')));
-  check(true, '«Probar conexión» confirma que funciona');
-  const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('button', { hasText: 'Exportar copia' }).click()]);
-  const exported = (await import('node:fs')).readFileSync(await dl.path(), 'utf8');
-  check(!exported.includes('AIza') && !exported.includes('gemini') && !exported.includes('familia'), 'la copia de seguridad no incluye claves ni códigos');
-  const unexpected = aiErrors.filter((e) => !e.includes('status of 403') && !e.includes('status of 401')); // 403 y 401: errores simulados a propósito
-  check(unexpected.length === 0, `asistente sin errores de consola ni bloqueos de CSP${unexpected.length ? ': ' + unexpected.join(' | ') : ''}`);
+  check(consoleErrors.length === 0, `cabecera sin errores de consola ni bloqueos de CSP${consoleErrors.length ? ': ' + consoleErrors.join(' | ') : ''}`);
   await c.close();
 }
 
-// PDF de texto vectorial: calendario mensual (varias semanas) y carta de restaurante
-{
-  const cells = (label, arr) => `<tr><td>${label}</td>${arr.map((x) => `<td>${x}</td>`).join('')}</tr>`;
-  const week = (n, days, first, second) => `<tr><td>${n}º SEMANA</td>${days.map((d) => `<th>${d}</th>`).join('')}</tr>${cells('1ºPLATO', first)}${cells('2ºPLATO', second)}`;
-  const calendarHtml = `<html><body style="font-family:sans-serif;font-size:8px"><style>td,th{white-space:nowrap}</style><h1>MENÚ DE OCTUBRE</h1><table border="1" cellpadding="4" style="border-collapse:collapse;width:100%;text-align:center">`
-    + week(2, ['LUNES 5', 'MARTES 6', 'MIÉRCOLES 7', 'JUEVES 8', 'VIERNES 9'], ['PATATAS GUISADAS CON CHOCOS', 'POTAJE DE GARBANZOS', 'ESPIRALES A LA BOLOÑESA', 'ALUBIAS ESTOFADAS CON VERDURAS', 'CREMA DE CALABAZA'], ['LOMO ADOBADO AL HORNO', 'JAMONCITOS DE POLLO EN SALSA', 'TORTILLA FRANCESA', 'MERLUZA EN SALSA', 'HAMBURGUESA DE POLLO'])
-    + week(3, ['LUNES 12', 'MARTES 13', 'MIÉRCOLES 14', 'JUEVES 15', 'VIERNES 16'], ['FESTIVO', 'LENTEJAS ESTOFADAS', 'MACARRONES CON TOMATE', 'PUCHERO CON ARROZ', 'CREMA DE CALABACÍN'], ['', 'TORTILLA DE PATATAS', 'JAMONCITOS DE POLLO AL HORNO', 'BACALAO AL HORNO', 'ALBÓNDIGAS DE MERLUZA EN SALSA'])
-    + `</table><p>Razón social: Catering Pérez. Tlf: 664700725 e-mail: contacto@catering.example</p></body></html>`;
-  const cartaHtml = '<html><body style="font-family:sans-serif"><h1>Carta del restaurante</h1><h2>Entrantes</h2><p>Ensalada mixta 7 €</p><p>Croquetas caseras 9 €</p><h2>Principales</h2><p>Lubina a la plancha 18 €</p><p>Entrecot de ternera 21 €</p><h2>Postres</h2><p>Fruta de temporada 5 €</p></body></html>';
-  const pdf = async (html) => { const pg = await browser.newPage(); await pg.setContent(html); const buf = await pg.pdf({ format: 'A4', landscape: true }); await pg.close(); return buf; };
-  const [calendarPdf, cartaPdf, blankPdf] = [await pdf(calendarHtml), await pdf(cartaHtml), await pdf('<div style="width:80px;height:80px;background:red"></div>')];
-
-  const calls = [];
-  const errs = [];
-  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-ES' });
-  const p = await c.newPage();
-  p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
-  p.on('pageerror', (e) => errs.push(e.message));
-  await p.clock.setFixedTime(new Date('2026-09-29T10:00:00'));
-  await p.route('**/api/gemini', async (route) => {
-    const req = route.request();
-    if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ configured: true, accessCode: false }) });
-    const body = req.postDataJSON();
-    calls.push(body);
-    const isCarta = Boolean(body.response_format?.schema?.properties?.combos);
-    const payload = isCarta
-      ? { combos: [{ title: 'Ligera de pescado', items: ['Lubina a la plancha', 'Ensalada mixta'], reason: 'Proteína magra y verdura.' }, { title: 'Sin invención', items: ['Fruta de temporada'], reason: 'Postre ligero.' }] }
-      : { days: [
-        { date: '2026-10-05', daycare: 'Patatas con chocos', dinner: 'Pescado blanco a la plancha con verduras', reason: 'Compensa lomo y guiso.' },
-        { date: '2026-10-06', daycare: 'Potaje', dinner: 'Tortilla con ensalada', reason: 'Huevo tras legumbres.' },
-        { date: '2026-10-13', daycare: 'Lentejas', dinner: 'Merluza al horno con verduras', reason: 'Pescado tras legumbres.' },
-        { date: '2026-11-30', daycare: 'inventado', dinner: 'No debe aparecer', reason: 'fuera del menú' },
-      ] };
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(payload) }] }] }) });
-  });
-  await p.goto(base);
-  await p.waitForSelector('.day');
-  const upload = (name, buffer) => p.setInputFiles('#dlg input[data-role=lunch]', { name, mimeType: 'application/pdf', buffer });
-  const dinnerText = (date) => p.locator(`.day[data-date="${date}"] .slot.dinner`).innerText();
-
-  // calendario mensual
-  await p.locator('[data-fk=balance]').click();
-  await upload('menu-octubre.pdf', calendarPdf);
-  await p.waitForFunction(() => document.querySelector('#dlg textarea[name=menu-guarderia]').value.includes('Lunes 5:'), null, { timeout: 15000 });
-  const text = await p.locator('#dlg textarea[name=menu-guarderia]').inputValue();
-  check(text.includes('Lunes 5: Patatas guisadas con chocos / Lomo adobado al horno') && text.includes('Lunes 12: Festivo') && text.includes('Viernes 16: Crema de calabacín'), 'PDF: calendario leído por columnas y en minúsculas legibles');
-  check(!text.includes('contacto@') && !text.includes('664700725') && !/PLATO|SEMANA/i.test(text), 'PDF: sin datos de contacto ni etiquetas de fila');
-  const st = await p.locator('#dlg .ai-status').innerText();
-  check(st.includes('PDF leído') && st.includes('5 oct') && st.includes('16 oct') && st.includes('10 días'), `PDF: detecta el rango de fechas (${st.slice(0, 70)}…)`);
-  await p.locator('#dlg button', { hasText: 'Sugerir cenas' }).click();
-  await p.waitForSelector('#dlg .ai-card');
-  const req = calls.at(-1);
-  check(req.input[0].text.includes('(2026-10-16)') && req.input[0].text.includes('(2026-10-05)') && !req.input[0].text.includes('(2026-09-28)'), 'PDF: el prompt usa las fechas del menú, no solo la semana visible');
-  check(req.input[0].text.includes('Lunes 5: Patatas guisadas con chocos') && !req.input[0].text.includes('contacto@'), 'PDF: el texto enviado es el extraído y limpio');
-  check(await p.locator('#dlg .ai-card').count() === 3 && !(await p.locator('#dlg').innerText()).includes('No debe aparecer'), 'PDF: descarta fechas que no pidió');
-  await p.locator('#dlg button', { hasText: 'Añadir todas' }).click();
-  await p.keyboard.press('Escape');
-  await p.locator('[data-fk=next]').click();
-  await p.waitForFunction(() => document.querySelector('.day')?.dataset.date === '2026-10-05');
-  check((await dinnerText('2026-10-05')).includes('Pescado blanco a la plancha con verduras') && (await dinnerText('2026-10-06')).includes('Tortilla con ensalada'), 'PDF: «Añadir todas» rellena las cenas de octubre');
-  await p.locator('[data-fk=next]').click();
-  await p.waitForFunction(() => document.querySelector('.day')?.dataset.date === '2026-10-12');
-  check((await dinnerText('2026-10-13')).includes('Merluza al horno con verduras'), 'PDF: también la segunda semana');
-
-  // carta de restaurante (sin fechas ni días)
-  await p.locator('[data-fk=balance]').click();
-  await upload('carta.pdf', cartaPdf);
-  await p.waitForFunction(() => document.querySelector('#dlg textarea[name=menu-guarderia]').value.includes('Lubina'), null, { timeout: 15000 });
-  check((await p.locator('#dlg .ai-status').innerText()).includes('carta'), 'carta: se reconoce como carta de restaurante');
-  await p.locator('#dlg button', { hasText: 'Sugerir cenas' }).click();
-  await p.waitForSelector('#dlg select');
-  check(Boolean(calls.at(-1).response_format.schema.properties.combos) && calls.at(-1).input[0].text.includes('Entrecot de ternera'), 'carta: usa el prompt y el esquema de carta con el texto del PDF');
-  await p.locator('#dlg select').first().selectOption('2026-10-14');
-  await p.locator('#dlg .ai-card').first().locator('button').click();
-  await p.keyboard.press('Escape');
-  check((await dinnerText('2026-10-14')).includes('Lubina a la plancha + Ensalada mixta'), 'carta: añade la combinación al día elegido');
-
-  // PDF sin texto → mensaje claro
-  await p.locator('[data-fk=balance]').click();
-  await upload('escaneado.pdf', blankPdf);
-  await p.waitForFunction(() => document.querySelector('#dlg .ai-status.error'), null, { timeout: 15000 });
-  check((await p.locator('#dlg .ai-status').innerText()).includes('no tiene texto'), 'PDF sin texto: explica que debe subirlo como foto');
-  await p.keyboard.press('Escape');
-  check(errs.length === 0, `PDF sin errores de consola ni bloqueos de CSP${errs.length ? ': ' + errs.join(' | ') : ''}`);
-  await c.close();
-}
-
-// Dos documentos: menú del mediodía + sugerencias de cena del catering, contrastados con los platos guardados
-{
-  const grid = (rows) => `<html><body style="font-family:sans-serif;font-size:8px"><style>td,th{white-space:nowrap}</style><table border="1" cellpadding="4" style="border-collapse:collapse;width:100%;text-align:center"><tr><td>2º SEMANA</td>${['LUNES 5', 'MARTES 6', 'MIÉRCOLES 7'].map((d) => `<th>${d}</th>`).join('')}</tr>${rows.map((r, i) => `<tr><td>${i + 1}ºPLATO</td>${r.map((x) => `<td>${x}</td>`).join('')}</tr>`).join('')}</table></body></html>`;
-  const pdf = async (html) => { const pg = await browser.newPage(); await pg.setContent(html); const buf = await pg.pdf({ format: 'A4', landscape: true }); await pg.close(); return buf; };
-  const lunchPdf = await pdf(grid([['PATATAS GUISADAS CON CHOCOS', 'POTAJE DE GARBANZOS', 'ESPIRALES A LA BOLOÑESA'], ['LOMO ADOBADO AL HORNO', 'JAMONCITOS DE POLLO EN SALSA', 'TORTILLA FRANCESA']]));
-  const dinnerPdf = await pdf(grid([['CREMA DE PUERRO', 'VERDURITAS REHOGADAS', 'SOPA DE VERDURAS'], ['MERO AL HORNO', 'MERLUZA A LA PLANCHA', 'PAVO AL HORNO']]));
-  const seed = { version: 1, dishes: { m: { id: 'm', name: 'Merluza a la plancha', emoji: '', meals: ['dinner'], createdAt: '2026-01-01' }, t: { id: 't', name: 'Tortilla de patatas', emoji: '', meals: ['lunch'], createdAt: '2026-01-01' } }, plan: {} };
-  const calls = [];
-  const errs = [];
-  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-ES' });
-  const p = await c.newPage();
-  p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
-  p.on('pageerror', (e) => errs.push(e.message));
-  await p.clock.setFixedTime(new Date('2026-09-29T10:00:00'));
-  await p.addInitScript(([st]) => { if (!localStorage.getItem('menu-semanal:v1')) localStorage.setItem('menu-semanal:v1', JSON.stringify(st)); }, [seed]);
-  await p.route('**/api/gemini', async (route) => {
-    const req = route.request();
-    if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ configured: true, accessCode: false }) });
-    calls.push(req.postDataJSON());
-    const payload = { days: [
-      { date: '2026-10-05', daycare: 'Patatas con chocos y lomo', dinner: 'Pescado blanco a la plancha con verduras', reason: 'Tras guiso y cerdo, pescado ligero.', catering: 'Crema de puerro + Mero al horno', catering_fit: 'bien', saved_dish: 'merluza a la PLANCHA' },
-      { date: '2026-10-06', daycare: 'Potaje y pollo', dinner: 'Tortilla con ensalada', reason: 'Huevo tras legumbres.', catering: 'Verduritas rehogadas + Merluza a la plancha', catering_fit: 'mejorable', saved_dish: 'Plato que no existe' },
-    ] };
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(payload) }] }] }) });
-  });
-  await p.goto(base);
-  await p.waitForSelector('.day');
-  await p.locator('[data-fk=balance]').click();
-
-  // solo sugerencias, sin menú del mediodía → pide el menú
-  await p.setInputFiles('#dlg input[data-role=dinner]', { name: 'doc.pdf', mimeType: 'application/pdf', buffer: dinnerPdf });
-  await p.waitForFunction(() => document.querySelector('#dlg textarea[name=sugerencias-cena]').value.includes('Lunes 5:'), null, { timeout: 15000 });
-  await p.locator('#dlg button', { hasText: 'Sugerir cenas' }).click();
-  check((await p.locator('#dlg .ai-status').innerText()).includes('menú del mediodía'), 'dos PDF: sin menú del mediodía no se puede contrastar, y lo explica');
-
-  // el PDF «sugerencias_de_cena» subido por el botón del mediodía va solo al campo de cena
-  await p.fill('#dlg textarea[name=sugerencias-cena]', '');
-  await p.setInputFiles('#dlg input[data-role=lunch]', { name: 'menu-octubre.pdf', mimeType: 'application/pdf', buffer: lunchPdf });
-  await p.waitForFunction(() => document.querySelector('#dlg textarea[name=menu-guarderia]').value.includes('Lunes 5:'), null, { timeout: 15000 });
-  await p.setInputFiles('#dlg input[data-role=lunch]', { name: 'sugerencias_de_cena_octubre.pdf', mimeType: 'application/pdf', buffer: dinnerPdf });
-  await p.waitForFunction(() => document.querySelector('#dlg textarea[name=sugerencias-cena]').value.includes('Lunes 5:'), null, { timeout: 15000 });
-  const lunchTxt = await p.locator('#dlg textarea[name=menu-guarderia]').inputValue();
-  const dinnerTxt = await p.locator('#dlg textarea[name=sugerencias-cena]').inputValue();
-  check(lunchTxt.includes('Patatas guisadas con chocos') && !lunchTxt.includes('Crema de puerro'), 'dos PDF: el menú del mediodía queda en su campo');
-  check(dinnerTxt.includes('Lunes 5: Crema de puerro / Mero al horno') && (await p.locator('#dlg .ai-status').innerText()).includes('sugerencias de cena'), 'dos PDF: «sugerencias_de_cena…» se enruta solo a su campo y lo indica');
-
-  await p.locator('#dlg button', { hasText: 'Sugerir cenas' }).click();
-  await p.waitForSelector('#dlg .ai-card');
-  const prompt = calls.at(-1).input[0].text;
-  check(prompt.includes('Menú de la guardería (mediodía):') && prompt.includes('Sugerencias de cena del catering:') && prompt.includes('Crema de puerro / Mero al horno'), 'dos PDF: el prompt lleva ambos documentos etiquetados');
-  check(prompt.includes('Platos guardados por la familia') && prompt.includes('Merluza a la plancha') && prompt.includes('Tortilla de patatas'), 'dos PDF: el prompt incluye los platos guardados de la base de datos');
-  const card = p.locator('#dlg .ai-card').first();
-  const cardTxt = await card.innerText();
-  check(cardTxt.includes('Catering propone: Crema de puerro + Mero al horno') && cardTxt.includes('Equilibra el mediodía'), 'contraste: muestra lo que propone el catering y si equilibra');
-  check((await p.locator('#dlg .ai-card').nth(1).innerText()).includes('Mejorable'), 'contraste: marca como mejorable cuando no equilibra');
-  check(await card.locator('button', { hasText: 'Usar «Merluza a la plancha»' }).count() === 1 && await p.locator('#dlg .ai-card').nth(1).locator('button', { hasText: 'Usar «' }).count() === 0, 'plato guardado: solo se ofrece si existe de verdad en tu lista (con el nombre exacto)');
-
-  // usar el plato guardado no lo duplica; usar el del catering añade su nombre
-  await card.locator('button', { hasText: 'Usar «Merluza a la plancha»' }).click();
-  await card.locator('button', { hasText: 'Usar la del catering' }).click();
-  await p.keyboard.press('Escape');
-  await p.locator('[data-fk=next]').click();
-  await p.waitForFunction(() => document.querySelector('.day')?.dataset.date === '2026-10-05');
-  const dinner = await p.locator('.day[data-date="2026-10-05"] .slot.dinner').innerText();
-  check(dinner.includes('Merluza a la plancha') && dinner.includes('Crema de puerro + Mero al horno'), 'se añaden a la cena tanto el plato guardado como la propuesta del catering');
-  const st = await p.evaluate(() => JSON.parse(localStorage.getItem('menu-semanal:v1')));
-  check(Object.values(st.dishes).filter((d) => d.name === 'Merluza a la plancha').length === 1, 'el plato guardado se reutiliza: no se duplica en la base de datos');
-  check(errs.length === 0, `dos PDF sin errores de consola${errs.length ? ': ' + errs.join(' | ') : ''}`);
-  await c.close();
-}
-
-// Clave heredada de versiones anteriores: se borra del móvil; función ausente: mensaje claro
+// Restos del antiguo asistente: el código de acceso guardado se borra al abrir la app
 {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-ES' });
   const p = await c.newPage();
-  await p.addInitScript(() => { if (!localStorage.getItem('menu-semanal:ai')) localStorage.setItem('menu-semanal:ai', JSON.stringify({ key: 'AIza' + 'q'.repeat(35), model: 'gemini-3.1-flash-lite' })); });
-  await p.route('**/api/gemini', (route) => route.fulfill({ status: 404, contentType: 'text/html', body: '<h1>Not found</h1>' }));
+  await p.addInitScript(() => { if (!localStorage.getItem('menu-semanal:ai')) localStorage.setItem('menu-semanal:ai', JSON.stringify({ accessCode: 'secreto', model: 'x' })); });
   await p.goto(base);
   await p.waitForSelector('.day');
-  await p.locator('.nav-item[data-view=settings]').click();
-  await p.waitForFunction(() => document.querySelector('main')?.textContent.includes('No encuentro el servidor de IA'));
-  const stored = await p.evaluate(() => localStorage.getItem('menu-semanal:ai') ?? '');
-  check(!stored.includes('AIza') && stored.includes('gemini-3.1-flash-lite'), 'la clave guardada por versiones anteriores se elimina del móvil y se conservan las preferencias');
-  check(true, 'sin función desplegada, Ajustes lo explica');
+  check((await p.evaluate(() => localStorage.getItem('menu-semanal:ai'))) === null, 'los datos del antiguo asistente (código de acceso) se eliminan del móvil');
+  check(!(await p.locator('main').innerText()).includes('Gemini') && await p.locator('[data-fk=balance]').count() === 0, 'ya no queda rastro del asistente de IA en la interfaz');
   await c.close();
 }
 

@@ -176,7 +176,7 @@ export function createWeekTools(ctx) {
     openDialog(
       h('form', { class: 'dlg', onsubmit: save },
         dialogHead('Plantillas de semana', 'Guarda la semana visible y aplícala en otra: solo rellena los huecos libres y respeta los días fuera de casa.'),
-        h('div', { class: 'ai-key' }, name, h('button', { class: 'btn tonal', type: 'submit' }, 'Guardar esta semana')),
+        h('div', { class: 'inline-form' }, name, h('button', { class: 'btn tonal', type: 'submit' }, 'Guardar esta semana')),
         list,
       ),
       { sheet: true },

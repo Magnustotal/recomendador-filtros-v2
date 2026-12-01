@@ -17,7 +17,7 @@ const seed = () => ({
   dishes: { a: mk('a', 'Macarrones con tomate', { tags: ['pasta-arroz'], minutes: 20, level: 'facil' }), b: mk('b', 'Merluza a la plancha', { tags: ['pescado'], frozen: true }), c: mk('c', 'Lentejas estofadas', { tags: ['legumbre'], favorite: true }), d: mk('d', 'Pollo asado', { tags: ['carne'], minutes: 60 }) },
   plan: { '2026-10-05': { lunch: ['c'] }, '2026-10-06': { lunch: ['a'], dinner: ['b'] } }, days: {}, templates: {}, rules: [],
 });
-async function open({ state = seed(), width = 390, height = 844, meta, route = true } = {}) {
+async function open({ state = seed(), width = 390, height = 844, meta } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, locale: 'es-ES', acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
   const p = await ctx.newPage();
   const errs = [];
@@ -28,7 +28,6 @@ async function open({ state = seed(), width = 390, height = 844, meta, route = t
     if (st && !localStorage.getItem('menu-semanal:v1')) localStorage.setItem('menu-semanal:v1', JSON.stringify(st));
     if (mt && !localStorage.getItem('menu-semanal:meta')) localStorage.setItem('menu-semanal:meta', JSON.stringify(mt));
   }, [state, meta ?? { firstSeen: '2026-10-01' }]);
-  if (route) await p.route('**/api/gemini', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"configured":true,"accessCode":false}' }));
   await p.goto(base);
   await p.waitForSelector('.day, .welcome');
   return { ctx, p, errs };

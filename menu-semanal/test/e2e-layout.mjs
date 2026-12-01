@@ -44,7 +44,6 @@ for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1440]) {
   p.on('pageerror', (e) => errs.push(e.message));
   await p.clock.setFixedTime(new Date('2026-10-05T10:00:00'));
   await p.addInitScript(([s]) => { localStorage.setItem('menu-semanal:v1', JSON.stringify(s)); localStorage.setItem('menu-semanal:meta', JSON.stringify({ onboarded: true, firstSeen: '2026-10-01' })); }, [seed]);
-  await p.route('**/api/gemini', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"configured":true,"accessCode":false}' }));
   await p.goto(base);
   await p.waitForSelector('.day');
   await p.evaluate(() => document.fonts.ready);

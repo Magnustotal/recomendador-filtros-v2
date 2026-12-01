@@ -1,7 +1,4 @@
-# Sitio estático (public/) + una función (netlify/functions/gemini.mjs) que guarda la clave de Gemini.
-# Sin comando de build. En Netlify: Base directory = menu-semanal.
+# Sitio estático: se publica public/ tal cual, sin comando de build.
+# En Netlify: Base directory = menu-semanal (si el repositorio es el del monorepo).
 [build]
   publish = "public"
-
-[functions]
-  directory = "netlify/functions"
