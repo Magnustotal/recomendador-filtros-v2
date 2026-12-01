@@ -3,7 +3,7 @@
 // Así los cambios publicados llegan solos y no hay que subir versiones a mano.
 
 const CACHE = 'menu-semanal-v1';
-const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'lib.js', 'dom.js', 'icons.js', 'week-tools.js', 'extras.js', 'nutri-rules.js', 'nutri-foods.js', 'nutri-classify.js', 'nutri-recetario.js', 'nutri-state.js', 'version.js', 'manifest.webmanifest', 'icons/icon.svg', 'fonts/fraunces-latin-wght-normal.woff2', 'fonts/instrument-sans-latin-wght-normal.woff2'];
+const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'lib.js', 'dom.js', 'icons.js', 'week-tools.js', 'extras.js', 'nutri-rules.js', 'nutri-foods.js', 'nutri-classify.js', 'nutri-recetario.js', 'nutri-state.js', 'nutri-engine.js', 'nutri-family.js', 'nutri-suggest.js', 'nutri-plan.js', 'version.js', 'manifest.webmanifest', 'icons/icon.svg', 'fonts/fraunces-latin-wght-normal.woff2', 'fonts/instrument-sans-latin-wght-normal.woff2'];
 const OPTIONAL = ['icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
