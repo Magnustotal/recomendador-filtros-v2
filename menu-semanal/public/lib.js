@@ -1,6 +1,8 @@
 // Lógica pura de Menú Semanal: fechas, estado, sugerencias y formato de WhatsApp.
 // No toca el DOM ni localStorage, para poder probarla con `node --test`.
 
+
+import { emptyNutri, sanitizeNutri, sanitizeDishNutri } from './nutri-state.js';
 export const MEALS = ['lunch', 'dinner'];
 export const MEAL_LABEL = { lunch: 'Almuerzo', dinner: 'Cena' };
 export const MEAL_EMOJI = { lunch: '☀️', dinner: '🌙' };
@@ -156,7 +158,7 @@ export function guessTags(name) {
 
 /* ---------- Estado ---------- */
 
-export const emptyState = () => ({ version: 1, dishes: {}, plan: {}, days: {}, templates: {}, rules: [] });
+export const emptyState = () => ({ version: 1, dishes: {}, plan: {}, days: {}, templates: {}, rules: [], nutri: emptyNutri() });
 
 const OFF_KINDS = ['fuera', 'festivo'];
 const clampInt = (v, min, max) => {
@@ -198,6 +200,7 @@ export function sanitizeState(raw) {
       level: Object.hasOwn(LEVELS, d.level) ? d.level : '',
       recipe: cleanRecipe(d.recipe),
       ingredients: typeof d.ingredients === 'string' ? d.ingredients.trim().slice(0, 600) : '',
+      ...sanitizeDishNutri(d),
     };
   }
 
@@ -242,6 +245,8 @@ export function sanitizeState(raw) {
     }
     out.templates[id] = { id, name, slots };
   }
+
+  out.nutri = sanitizeNutri(raw.nutri, new Set(Object.keys(out.dishes)));
 
   if (Array.isArray(raw.rules)) {
     for (const r of raw.rules.slice(0, 10)) {
