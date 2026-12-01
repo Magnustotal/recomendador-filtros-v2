@@ -35,6 +35,8 @@ test('GET devuelve el estado sin exponer secretos', async () => {
 
 test('lee la clave de GEMINI_API_KEY o, si no, de las variables habituales de Google', () => {
   assert.equal(apiKey({ GEMINI_API_KEY: ' k1 ' }), 'k1');
+  assert.equal(apiKey({ GEMINI_KEY: 'k0' }), 'k0');
+  assert.equal(apiKey({ GEMINI_API_KEY: 'k1', GEMINI_KEY: 'k0' }), 'k1', 'GEMINI_API_KEY manda');
   assert.equal(apiKey({ GOOGLE_API_KEY: 'k2' }), 'k2');
   assert.equal(apiKey({ GOOGLE_GENERATIVE_AI_API_KEY: 'k3' }), 'k3');
   assert.equal(apiKey({ GEMINI_API_KEY: '  ' }), '');

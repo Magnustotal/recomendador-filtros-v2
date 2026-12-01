@@ -4,7 +4,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 export const UPSTREAM = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-export const KEY_NAMES = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY'];
+export const KEY_NAMES = ['GEMINI_API_KEY', 'GEMINI_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY'];
 export const MAX_BODY_BYTES = 5 * 1024 * 1024; // el límite de Netlify es 6 MB
 export const UPSTREAM_TIMEOUT_MS = 55_000; // el de Netlify es 60 s: respondemos nosotros antes con un error claro
 
