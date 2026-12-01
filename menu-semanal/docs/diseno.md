@@ -89,3 +89,12 @@ Excepciones medidas: las celdas del calendario mensual miden 34 a 40 px de ancho
 - Lighthouse en local (móvil simulado, servidor sin compresión): rendimiento 95, accesibilidad, buenas prácticas y SEO 100. El LCP sube de 2,1 s a 2,7 s con las fuentes propias porque el título se repinta al cargarlas. En Netlify, con compresión y caché, debería ser menor; no está medido allí.
 - Las fuentes solo cubren el subconjunto latino. Caracteres fuera de él (por ejemplo, cirílico) caen en la fuente del sistema.
 - No probado en iPhone ni Android reales; las capturas son de Chromium.
+
+## Equilibrio nutricional (3.0)
+
+- **Pestaña Equilibrio** (icono de balanza) sustituye a «Datos»; las estadísticas de uso siguen en la misma vista, debajo. La ruta antigua `#estadisticas` abre la misma pantalla.
+- **Estado nunca solo con color:** cada estado lleva símbolo y texto (`↓ Pendiente`, `↑ Te pasas`, `✓ Cumplido`, `i Información insuficiente`) y cada medidor lleva su valor en texto y `aria-label`. Los chips reutilizan los tokens `ok`, `low` y `high`.
+- **Pistas discretas:** un hueco libre muestra una segunda línea («Encaja: legumbres») dentro del propio botón de añadir; el `aria-label` del botón la incluye.
+- **Marcas de comida:** hecha (✓, salvia) y bloqueada (candado, gris) son iconos con texto oculto para lectores de pantalla. El menú ⋯ de cada comida agrupa marcar como hecha, bloquear, intercambiar almuerzo y cena y el tiempo disponible para cocinar.
+- **Diálogos** (completar semana, familia, reglas) son hojas inferiores como el resto; los controles tienen 48 px y se comprueban con axe-core y las pruebas de maquetación de ocho anchos.
+- Sin degradados en texto, sin desenfoques decorativos y sin rebotes, como en el resto de la app.

@@ -19,7 +19,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 const day = (i) => page.locator('.day').nth(i);
 const addDish = async (i, meal, name) => {
   const slot = day(i).locator(`.slot.${meal}`);
-  await (await slot.locator('.slot-empty').count() ? slot.locator('.slot-empty') : slot.locator('.icon-btn')).click();
+  await (await slot.locator('.slot-empty').count() ? slot.locator('.slot-empty') : slot.locator('.icon-btn[data-fk^="add:"]')).click();
   await page.fill('#dlg input[type=text]', name);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !document.querySelector('dialog[open]'));
@@ -180,7 +180,7 @@ check(await page.locator('.item').count() >= 3, 'funciona sin conexión');
   }
   {
     const [c, p] = await open(390, 844, { forcedColors: 'active' });
-    await p.locator('.day').first().locator('.slot.lunch .slot-empty, .slot.lunch .icon-btn').first().click();
+    await p.locator('.day').first().locator('.slot.lunch .slot-empty, .slot.lunch .icon-btn[data-fk^="add:"]').first().click();
     const marked = await p.evaluate(() => getComputedStyle(document.querySelector('.seg input:checked + span'), '::before').content);
     check(marked.includes('✓'), 'forced-colors: el segmento activo lleva ✓');
     await c.close();

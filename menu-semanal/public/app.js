@@ -9,6 +9,9 @@ import { VERSION } from './version.js';
 import { $, h, icon, illustration, plural } from './dom.js';
 import { createWeekTools } from './week-tools.js';
 import { createExtras } from './extras.js';
+import { createNutriDialogs } from './nutri-dialogs.js';
+import { createNutriUi } from './nutri-ui.js';
+import { materialize } from './nutri-suggest.js';
 
 const view = $('#view');
 const dlg = $('#dlg');
@@ -52,7 +55,7 @@ function commit(next) {
 
 /* ---------- Estado de la interfaz ---------- */
 
-const HASH_VIEWS = { '#platos': 'dishes', '#estadisticas': 'stats', '#ajustes': 'settings' };
+const HASH_VIEWS = { '#platos': 'dishes', '#equilibrio': 'balance', '#estadisticas': 'balance', '#ajustes': 'settings' };
 const viewFromHash = () => HASH_VIEWS[location.hash] ?? 'week';
 
 const ui = { view: viewFromHash(), weekStart: weekStart(todayISO()), idea: 0, sort: 'old', query: '', filter: 'all', statsSpan: 90 };
@@ -62,7 +65,7 @@ let installEvent = null;
 const VIEWS = {
   week: { title: 'Menú semanal', eyebrow: 'Tu cocina, organizada' },
   dishes: { title: 'Tus platos', eyebrow: 'Guardados en tu móvil' },
-  stats: { title: 'Estadísticas', eyebrow: 'Lo que más cocinas' },
+  balance: { title: 'Equilibrio', eyebrow: 'Orientativo, según AESAN' },
   settings: { title: 'Ajustes', eyebrow: 'Copia de seguridad' },
 };
 
@@ -139,6 +142,7 @@ function lastText(st, today) {
 /* ---------- Semana ---------- */
 
 function renderWeek() {
+  nutri.prepareWeek();
   const today = todayISO();
   const days = weekDays(ui.weekStart);
   const offset = Math.round(daysBetween(weekStart(today), ui.weekStart) / 7);
@@ -158,7 +162,7 @@ function renderWeek() {
     ),
   );
 
-  return h('div', { class: 'view-enter' }, extras.banners(), bar, tools.balanceStrip(), ideaCard(days, today), h('div', { class: 'days' }, days.map((d) => dayCard(d, today))));
+  return h('div', { class: 'view-enter' }, extras.banners(), bar, nutri.weekSummary(), ideaCard(days, today), h('div', { class: 'days' }, days.map((d) => dayCard(d, today))));
 }
 
 const weekHasPlan = (start) => weekDays(start).some((d) => state.plan[d]);
@@ -220,7 +224,11 @@ function slotBlock(date, meal) {
   const section = h('section', { class: `slot ${meal}`, 'aria-label': `${MEAL_LABEL[meal]} ${when}` },
     h('div', { class: 'slot-head' },
       h('span', {}, `${MEAL_EMOJI[meal]} ${MEAL_LABEL[meal]}`, diners && h('span', { class: 'diners' }, ` · ${diners} pers.`)),
-      ids.length > 0 && h('button', { class: 'icon-btn', type: 'button', 'data-fk': `add:${date}:${meal}`, 'aria-label': `Añadir plato ${addTo}`, onclick: openSheet }, icon('plus')),
+      nutri.slotMarks(date, meal),
+      h('span', { class: 'slot-tools' },
+        nutri.slotMenuButton(date, meal),
+        ids.length > 0 && h('button', { class: 'icon-btn', type: 'button', 'data-fk': `add:${date}:${meal}`, 'aria-label': `Añadir plato ${addTo}`, onclick: openSheet }, icon('plus')),
+      ),
     ),
     ids.length
       ? h('ul', { class: 'items' }, ids.map((id) => {
@@ -234,7 +242,11 @@ function slotBlock(date, meal) {
         tools.dragSource(name, li, date, meal, id);
         return li;
       }))
-      : h('button', { class: 'slot-empty', type: 'button', 'data-fk': `add:${date}:${meal}`, 'aria-label': `Añadir plato ${addTo}`, onclick: openSheet }, icon('plus'), 'Añadir plato'),
+      : (() => {
+        const hint = nutri.hintFor(date, meal);
+        return h('button', { class: `slot-empty${hint ? ' has-hint' : ''}`, type: 'button', 'data-fk': `add:${date}:${meal}`, 'aria-label': `Añadir plato ${addTo}${hint ? `. Encajan bien: ${hint.label.toLowerCase()}` : ''}`, onclick: openSheet },
+          icon('plus'), 'Añadir plato', hint && h('span', { class: 'hint' }, `${hint.emoji} Encaja: ${hint.label.toLowerCase()}`));
+      })(),
   );
   tools.dropTarget(section, date, meal);
   return section;
@@ -338,6 +350,11 @@ function openAddSheet(date, initialMeal) {
       nodes.push(h('button', { class: 'btn tonal', type: 'button', onclick: createFromInput }, `＋ Crear «${cleanName(input.value)}»`));
     }
     if (!q) {
+      const fit = nutri.slotSuggestionRows(date, meal, (cand) => {
+        const m = materialize(state, cand, { meal, today });
+        finish(m.state, m.id);
+      });
+      if (fit) nodes.push(fit);
       const ideas = suggest(state.dishes, state.plan, today, { meal, minDays: 7, limit: 4, cooldown: 3 }).filter((x) => !inSlot.has(x.dish.id));
       if (ideas.length) nodes.push(section('🍅 Hace tiempo que no los comes', ideas.map((x) => dishRow(x.dish, stats, today, inSlot))));
     }
@@ -515,6 +532,7 @@ function openDishEditor(id) {
   }
   tagBoxes.forEach((l) => l.firstChild.addEventListener('change', () => { l.dataset.touched = '1'; }));
 
+  const nf = nutriDialogs.dishFields(dish, name, ingredients);
   const save = (e) => {
     e.preventDefault();
     const clean = cleanName(name.value);
@@ -523,6 +541,7 @@ function openDishEditor(id) {
     const patch = {
       name: clean, emoji: emoji.value, minutes: Number(minutes.value) || 0, level: level.value, recipe: recipe.value, ingredients: ingredients.value,
       tags: tagBoxes.filter((l) => l.firstChild.checked).map((l) => l.firstChild.value), favorite: fav.checked, frozen: frozen.checked,
+      ...nf.read(),
     };
     dlg.close();
     if (id) {
@@ -546,7 +565,8 @@ function openDishEditor(id) {
       h('label', { class: 'switch' }, fav, '⭐ Favorito'),
       h('label', { class: 'switch' }, frozen, '🧊 Lo tengo congelado (avisar el día antes)'),
       h('label', { class: 'field-label', for: 'ed-rec' }, 'Receta'), Object.assign(recipe, { id: 'ed-rec' }),
-      h('label', { class: 'field-label', for: 'ed-ing' }, 'Ingredientes'), Object.assign(ingredients, { id: 'ed-ing' }),
+      h('label', { class: 'field-label', for: 'ed-ing' }, 'Ingredientes (con cantidades para las raciones de la receta, p. ej. «300 g lentejas»)'), Object.assign(ingredients, { id: 'ed-ing' }),
+      nf.node,
       h('div', { class: 'buttons' },
         h('button', { class: 'btn text', type: 'button', onclick: () => dlg.close() }, 'Cancelar'),
         h('button', { class: 'btn', type: 'submit' }, 'Guardar'),
@@ -584,7 +604,7 @@ function renderSettings() {
   return h('div', { class: 'view-enter' },
     h('section', { class: 'card' },
       h('h2', {}, 'Tus datos'),
-      h('p', {}, `Todo se guarda solo en este móvil: ${plural(dishCount, 'plato', 'platos')} y ${plural(dayCount, 'día planificado', 'días planificados')}. Nada se envía a ningún servidor, salvo cuando usas el asistente de cenas (más abajo).`),
+      h('p', {}, `Todo se guarda solo en este móvil: ${plural(dishCount, 'plato', 'platos')} y ${plural(dayCount, 'día planificado', 'días planificados')}. Nada se envía a ningún servidor ni se usa ninguna IA.`),
       h('p', {}, 'Si borras los datos del navegador o desinstalas la app, se pierden. Haz una copia de vez en cuando.'),
       h('div', { class: 'actions' },
         h('button', { class: 'btn tonal', type: 'button', onclick: exportData }, 'Exportar copia'),
@@ -592,7 +612,14 @@ function renderSettings() {
         fileInput,
       ),
     ),
-    extras.rulesCard(),
+    h('section', { class: 'card' },
+      h('h2', {}, 'Equilibrio y familia'),
+      h('p', {}, 'Las reglas se basan en las recomendaciones de AESAN y son orientativas. Cambia quién come en casa (alergias incluidas) y los mínimos y máximos.'),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn tonal', type: 'button', onclick: () => nutriDialogs.openFamily() }, icon('users'), 'Familia'),
+        h('button', { class: 'btn tonal', type: 'button', onclick: () => nutriDialogs.openRules() }, icon('sliders'), 'Reglas'),
+      ),
+    ),
     extras.transferCard(),
     !isStandalone() && h('section', { class: 'card' },
       h('h2', {}, 'Instalar en el móvil'),
@@ -677,7 +704,7 @@ let animateNext = true; // la entrada animada solo al abrir la app o cambiar de 
 function render() {
   const fk = pendingFocus ?? document.activeElement?.dataset?.fk;
   pendingFocus = null;
-  const node = { week: renderWeek, dishes: renderDishes, stats: () => extras.renderStats(), settings: renderSettings }[ui.view]();
+  const node = { week: renderWeek, dishes: renderDishes, balance: () => nutri.renderBalance(), settings: renderSettings }[ui.view]();
   if (!animateNext) node.classList.remove('view-enter');
   animateNext = false;
   view.replaceChildren(node);
@@ -708,8 +735,11 @@ const ctx = {
   setFocus: (key) => { pendingFocus = key; },
   goToDate: (date) => { ui.weekStart = weekStart(date); ui.idea = 0; render(); window.scrollTo(0, 0); },
 };
+ctx.renderStats = () => extras.renderStats();
 const tools = createWeekTools(ctx);
 const extras = createExtras(ctx);
+const nutriDialogs = createNutriDialogs(ctx);
+const nutri = createNutriUi(ctx, nutriDialogs);
 
 addEventListener('hashchange', onRoute);
 fab.addEventListener('click', openShare);

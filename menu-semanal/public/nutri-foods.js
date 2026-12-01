@@ -63,7 +63,8 @@ export const FOODS = [
   E('tomate frito|tomate triturado|salsa de tomate|tomate natural|pisto', ['verdura'], 200, { e: 0.5, can: 400 }),
   E('tomates?', ['verdura'], 175, { u: 150, e: 0.5, raw: true }),
   E('cebollas?|cebolletas?|puerros?|chalotas?', ['verdura'], 175, { u: 120, e: 0.3 }),
-  E('zanahorias?', ['verdura'], 175, { u: 80, e: 0.5, choke: true }),
+  E('crudites?|zanahoria cruda|zanahorias crudas|palitos de zanahoria', ['verdura'], 175, { e: 0.5, choke: true, raw: true }),
+  E('zanahorias?', ['verdura'], 175, { u: 80, e: 0.5 }),
   E('calabacines?|calabacin', ['verdura'], 175, { u: 250, e: 0.5 }),
   E('calabazas?', ['verdura'], 175, { u: 300, e: 0.5 }),
   E('brocoli|brecol|coliflor|romanescu', ['verdura'], 175, { u: 300, e: 0.5 }),
@@ -79,10 +80,10 @@ export const FOODS = [
   E('maiz dulce|maiz en lata', ['verdura'], 100, { e: 0.3, can: 150 }),
 
   // ---- Frutas ----
-  E('manzanas?|peras?', ['fruta'], 150, { u: 180, choke: true, e: 1 }),
+  E('manzanas?|peras?', ['fruta'], 150, { u: 180, e: 1 }),
   E('platanos?|bananas?', ['fruta'], 120, { u: 120 }),
   E('naranjas?|mandarinas?|clementinas?|pomelos?|kiwis?|melocotones?|nectarinas?|albaricoques?|ciruelas?|higos?|caquis?|granadas?|mangos?|papayas?|pinas?|membrillo', ['fruta'], 150, { u: 150 }),
-  E('fresas?|fresones?|arandanos?|frambuesas?|moras?|cerezas?', ['fruta'], 150, { choke: true }),
+  E('fresas?|fresones?|arandanos?|frambuesas?|moras?|cerezas?', ['fruta'], 150),
   E('melon|sandia', ['fruta'], 200, { u: 800 }),
   E('uvas?', ['fruta'], 150, { choke: true }),
   E('aguacates?', ['fruta'], 100, { u: 200, e: 0.5 }),
@@ -107,7 +108,8 @@ export const FOODS = [
   E('huevos?|tortilla|claras?|yemas?', ['huevo'], 55, { u: 55, a: ['huevo'] }),
 
   // ---- Carnes ----
-  E('chorizo|salchichon|fuet|longaniza|morcilla|salchichas?|butifarra|mortadela|jamon cocido|jamon serrano|jamon iberico|jamon|lomo embuchado|bacon|panceta|beicon|fiambre|embutidos?|paleta|sobrasada|foie|pate|hamburguesa comprada|nuggets?|salami|cecina|chopped|pavo en lonchas|pechuga de pavo en lonchas', ['carne_procesada'], 60, { salt: true, choke: true, u: 20, e: 0.2 }),
+  E('salchichas?|frankfurt|perritos? calientes?', ['carne_procesada'], 60, { salt: true, choke: true, u: 20, e: 0.2 }),
+  E('chorizo|salchichon|fuet|longaniza|morcilla|salchichas?|butifarra|mortadela|jamon cocido|jamon serrano|jamon iberico|jamon|lomo embuchado|bacon|panceta|beicon|fiambre|embutidos?|paleta|sobrasada|foie|pate|hamburguesa comprada|nuggets?|salami|cecina|chopped|pavo en lonchas|pechuga de pavo en lonchas', ['carne_procesada'], 60, { salt: true, u: 20, e: 0.2 }),
   E('pollo|pechuga|muslos?|contramuslos?|alitas?|pavo|conejo|codorniz|pato|gallina|capon', ['carne_blanca'], 110, { u: 150 }),
   E('ternera|vaca|buey|cerdo|cochinillo|lomo|costillas?|carrilleras?|solomillo|secreto|presa|cordero|cabrito|chuletas?|filetes? de ternera|entrecot|bistec|albondigas?|carne picada|carne de|carne|hamburguesas?|higado|rabo|callos|morro', ['carne_roja'], 110, { u: 150 }),
 

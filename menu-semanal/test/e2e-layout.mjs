@@ -51,7 +51,7 @@ for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1440]) {
     const fonts = await p.evaluate(() => ({ title: getComputedStyle(document.querySelector('#title')).fontFamily, frau: document.fonts.check('700 16px Fraunces'), inst: document.fonts.check('500 16px "Instrument Sans"'), loaded: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '')) }));
     check(fonts.title.startsWith('Fraunces') && fonts.loaded.includes('Fraunces') && fonts.loaded.includes('Instrument Sans'), `fuentes propias cargadas (${fonts.loaded.join(', ')})`);
   }
-  for (const [name, hash] of [['semana', ''], ['platos', '#platos'], ['datos', '#estadisticas'], ['ajustes', '#ajustes']]) {
+  for (const [name, hash] of [['semana', ''], ['platos', '#platos'], ['equilibrio', '#equilibrio'], ['ajustes', '#ajustes']]) {
     await p.evaluate((h) => { location.hash = h; }, hash);
     await p.waitForTimeout(650);
     const r = await p.evaluate(probe);
@@ -69,7 +69,7 @@ for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1440]) {
   await p.keyboard.press('Escape');
   await p.evaluate(() => { location.hash = ''; });
   await p.waitForTimeout(500);
-  for (const [name, open] of [['enviar menú', () => p.locator('#fab').click()], ['mes', () => p.locator('button', { hasText: 'Mes' }).click()], ['detalles del día', () => p.locator('[data-fk="day:2026-10-06"]').click()], ['plantillas', () => p.locator('button', { hasText: 'Plantillas' }).click()]]) {
+  for (const [name, open] of [['enviar menú', () => p.locator('#fab').click()], ['mes', () => p.locator('button', { hasText: 'Mes' }).click()], ['detalles del día', () => p.locator('[data-fk="day:2026-10-06"]').click()], ['plantillas', () => p.locator('button', { hasText: 'Plantillas' }).click()], ['completar semana', () => p.locator('.balance button', { hasText: 'Completar semana' }).click()], ['menú de comida', () => p.locator('[data-fk="slot:2026-10-06:lunch"]').click()], ['familia', async () => { await p.evaluate(() => { location.hash = '#ajustes'; }); await p.waitForTimeout(500); await p.locator('button', { hasText: 'Familia' }).click(); }], ['reglas', async () => { await p.evaluate(() => { location.hash = '#ajustes'; }); await p.waitForTimeout(500); await p.locator('button', { hasText: 'Reglas' }).click(); }]]) {
     await open();
     await p.waitForTimeout(500);
     const d = await p.evaluate(probe);
@@ -77,6 +77,8 @@ for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1440]) {
     check(d.overflowX <= 0 && d.small.length === 0 && d.clipped.length === 0 && words.length === 0, `${width}px · ${name}: sin desbordes, recortes ni objetivos pequeños${[...d.small, ...d.clipped, ...words].length ? ': ' + [...d.small, ...d.clipped, ...words].slice(0, 3).join(' | ') : ''}`);
     await p.keyboard.press('Escape');
     await p.waitForTimeout(350);
+    await p.evaluate(() => { location.hash = ''; });
+    await p.waitForTimeout(500);
   }
   check(errs.length === 0, `${width}px sin errores de consola${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await ctx.close();

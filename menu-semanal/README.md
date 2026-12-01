@@ -15,7 +15,7 @@ PWA sencilla para planificar el menú de la semana: almuerzo y cena por día, pl
 | **Memoria de platos** | Todo lo que escribes queda guardado y se ofrece al añadir de nuevo (con búsqueda). Pestaña **Platos** para editar, borrar y ordenar por «hace tiempo», A–Z o más usados. |
 | **Sugerencias** | Tarjeta verde: el plato que más tiempo lleva sin aparecer (≥ 14 días, o guardado y nunca planificado) para el primer hueco libre desde hoy. La hoja de «Añadir plato» también propone «Hace tiempo que no los comes». No sugiere lo ya planificado en los próximos 7 días. |
 | **WhatsApp** | Botón «Enviar por WhatsApp»: mensaje con emojis, un bloque por día, almuerzo y cena diferenciados. Editable antes de enviar; abre `wa.me`, copia o usa el menú «Compartir» del sistema. |
-| **Cenas según la guardería** | Botón «🥗 Cenas según la guardería» en la semana: pegas el menú (o subes hasta 3 fotos) y **Gemini** propone una cena **genérica** por día para equilibrar (p. ej. «Pescado blanco a la plancha con verduras»). Cada una se añade a la cena de su día con un toque. Ver «Asistente de IA» más abajo. |
+| **Equilibrio** | Resumen semanal en la propia semana, vista **Equilibrio** con indicador orientativo, panel de grupos (AESAN), sugerencias con motivo e impacto, «Completar semana» con vista previa, perfiles familiares y reglas editables. Todo calculado en el móvil, sin IA ni coste. Ver «Equilibrio nutricional» más abajo y `docs/equilibrio.md`. |
 | **Ajustes** | Exportar/importar copia en JSON, instalar, borrar todo. |
 
 Ejemplo de mensaje:
@@ -43,22 +43,21 @@ menu-semanal/
 ├── public/            ← lo único que se publica
 │   ├── index.html, styles.css, app.js, dom.js, icons.js, week-tools.js, extras.js
 │   ├── lib.js         (lógica pura: fechas, sugerencias, WhatsApp, validación)
+│   ├── nutri-*.js     (equilibrio nutricional: reglas, alimentos, clasificador, estado, motor, sugerencias, plan, familia, interfaz)
 │   ├── sw.js, manifest.webmanifest, _headers, icons/
-├── netlify/functions/ (gemini.mjs + lib/gemini-proxy.mjs: proxy que guarda la clave de Gemini)
 ├── test/              (unitarias con node:test + E2E con Playwright)
 ├── dist/              (zip generado con `npm run zip`; ignorado por Git)
 ├── scripts/make-icons.mjs
-└── netlify.toml       (publish = "public", functions = "netlify/functions")
+└── netlify.toml       (publish = "public")
 ```
 
 ## Funciones de la 2.0
 
 - **Semana:** detalles por día (nota, «fuera de casa»/festivo, comensales por comida); menú de cada plato con **mover** y **copiar** (y **arrastrar y soltar** con ratón o lápiz; en táctil queda el menú); **plantillas** de semana; vista de **mes**; sugerencias que respetan los días fuera de casa y no repiten lo comido hace menos de 3 días.
 - **Platos:** grupos de alimentos (se deducen del nombre y se pueden cambiar), favoritos, tiempo y dificultad, receta (enlace o notas), ingredientes (texto libre), «congelado» (aviso el día antes dentro de la app) y filtros.
-- **Equilibrio:** reglas por semana (p. ej. pescado al menos 2) con recuento y estado en la semana; las reglas también viajan en el prompt de las cenas con IA.
 - **Datos:** pestaña de estadísticas (lo que más repites, grupos, cobertura, lo que llevas más tiempo sin comer); WhatsApp en cuatro formatos; imagen PNG de la semana; calendario `.ics`; **traspaso a otro móvil** con un código de texto (es una copia puntual, no sincroniza); aviso de copia de seguridad cada 30 días; platos de ejemplo al empezar; aviso «hay una versión nueva».
-- **Límites conocidos:** no hay recordatorios con la app cerrada (no hay notificaciones push); el arrastrar no funciona en todos los móviles; el aviso de versión nueva y la precarga de pdf.js sin conexión están implementados pero no los he probado en un dispositivo real; la imagen usa las fuentes y emojis del sistema.
-- **Pruebas:** `npm test` (unitarias) y `npm run e2e` (dos scripts: flujos generales y funciones nuevas, esta con axe-core para accesibilidad automática en las pantallas principales).
+- **Límites conocidos:** no hay recordatorios con la app cerrada (no hay notificaciones push); el arrastrar no funciona en todos los móviles; el aviso de versión nueva está implementado pero no lo he probado en un dispositivo real; la imagen usa las fuentes y emojis del sistema.
+- **Pruebas:** `npm test` (unitarias) y `npm run e2e` (cuatro scripts: flujos generales, funciones de la 2.0, equilibrio nutricional y maquetación en ocho anchos, con axe-core para accesibilidad automática).
 
 ## Diseño
 
@@ -66,11 +65,11 @@ Sistema de diseño propio en `public/styles.css`; decisiones, contrastes y licen
 
 ## Terceros y licencias
 
-Los iconos son de [Lucide](https://lucide.dev) (ISC; algunos derivan de Feather, MIT) y se copian como datos en `public/icons.js`, sin dependencia. Las fuentes Fraunces e Instrument Sans (SIL OFL 1.1) están en `public/fonts/`. Los textos de licencia están en `public/THIRD-PARTY-NOTICES.txt`, enlazado desde Ajustes; `npm test` comprueba que el aviso existe y que todos los iconos usados están definidos. Las ilustraciones de los estados vacíos son propias. pdf.js (Apache-2.0) va en `public/vendor/`.
+Los iconos son de [Lucide](https://lucide.dev) (ISC; algunos derivan de Feather, MIT) y se copian como datos en `public/icons.js`, sin dependencia. Las fuentes Fraunces e Instrument Sans (SIL OFL 1.1) están en `public/fonts/`. Los textos de licencia están en `public/THIRD-PARTY-NOTICES.txt`, enlazado desde Ajustes; `npm test` comprueba que el aviso existe y que todos los iconos usados están definidos. Las ilustraciones de los estados vacíos son propias.
 
 ## Desplegar en Netlify
 
-**Opción A, Netlify Drop (solo sitio estático, sin IA):** genera el zip con `npm run zip` (queda en `dist/menu-semanal-v<versión>.zip`; esa carpeta **no se sube a Git**) y súbelo en Netlify → *Add new site* → *Deploy manually*. **Las funciones no se despliegan así** (no he encontrado documentado que Drop las admita), así que el asistente de IA no funcionará. Todo lo demás sí.
+**Opción A, Netlify Drop (el sitio es 100 % estático):** genera el zip con `npm run zip` (queda en `dist/menu-semanal-v<versión>.zip`; esa carpeta **no se sube a Git**) y súbelo en Netlify → *Add new site* → *Deploy manually*. Desde la 3.0 no hay funciones ni claves: Drop sirve para todo.
 
 **Opción B, desde Git:** *Add new site* → *Import from Git*, y en la configuración:
 
@@ -92,28 +91,20 @@ node scripts/make-splash.mjs  # regenerar las pantallas de arranque de iOS
 npm run zip                   # regenerar dist/menu-semanal-v<versión>.zip
 ```
 
-## Menús en PDF
+## Equilibrio nutricional
 
-En «🥗 Cenas según la guardería» → **📄 Añadir menú en PDF**. Todo el procesamiento es **en el navegador** (sin servidor):
+La 3.0 convierte el menú en un asistente de planificación familiar, **determinista y sin IA**: no hay servidor, claves ni coste recurrente.
 
-- **Lectura:** [pdf.js](https://github.com/mozilla/pdf.js) 6.3.289 (Apache-2.0, compilación *legacy* para móviles antiguos), copiada en `public/vendor/` y cargada solo al usar un PDF (≈0,5 MB comprimido). Solo PDF de **texto vectorial**; los escaneados no tienen texto (la app lo avisa: súbelos como foto). Límite: 15 MB y 30 páginas.
-- **Calendarios en cuadrícula** (semanas en filas, días en columnas, cabeceras «LUNES 5»): se interpretan por columnas y salen como `Lunes 5: primer plato / segundo plato / postre`, sin etiquetas de fila ni pie con datos de contacto. Si el PDF funde celdas y no se puede asignar el texto a un día, se usa el orden de lectura para no perder datos.
-- **Fechas:** se deducen del día de la semana + número («Lunes 5», «Martes 6»...), así que un menú de octubre se reparte entre sus semanas aunque estés viendo otra.
-- **Carta de restaurante** (sin días ni fechas): propone 3 a 5 combinaciones equilibradas usando platos de la propia carta, y eliges el día al añadirlas.
-- **Dos documentos:** el diálogo tiene dos campos, «Menú del mediodía» y «Sugerencias de cena del catering (opcional)», cada uno con su botón de PDF. Un PDF cuyo nombre contenga «cena» o «sugerencia» se enruta solo al segundo campo. Con ambos, cada tarjeta muestra lo que propone el catering con su veredicto (✓ equilibra / ⚠ mejorable), la cena que recomienda la IA y, si encaja, un plato de tu lista de platos guardados (la app solo lo acepta si existe con ese nombre exacto; al usarlo se reutiliza, no se duplica). Tres botones independientes: añadir la recomendación, usar la del catering o usar tu plato.
-- El texto extraído se puede **revisar y editar** antes de enviarlo. Se eliminan correos, teléfonos y webs.
-- **PDF sin servidor:** se leen en el navegador. La configuración son dos cabeceras en `_headers` (tipo MIME `text/javascript` para los `.mjs` de pdf.js; la CSP ya permitía `worker-src 'self'`). Para actualizar pdf.js, copia `legacy/build/pdf.min.mjs` y `pdf.worker.min.mjs` de `pdfjs-dist` a `public/vendor/` y sube la versión.
+- **Reglas AESAN versionadas** (`public/nutri-rules.js`): datos, no código. Cada regla indica fuente, si la cifra está verificada y su tipo (mínimo, máximo, intervalo o recomendación cualitativa). Los mínimos y máximos se pueden cambiar en **Ajustes → Reglas** y restablecer.
+- **Clasificación por ingredientes** (`nutri-foods.js`, `nutri-classify.js`): un diccionario de alimentos con raciones de referencia convierte «300 g lentejas, 40 g chorizo» en raciones por persona. Una cantidad testimonial (menos de un cuarto de ración, como el chorizo del cocido) cuenta como **presencia**, no como ración. Cada plato muestra su fiabilidad (alta, media, baja o por nombre) y se puede **corregir a mano**.
+- **Contador semanal** planificado frente a comido (se marca desde el menú ⋯ de cada comida): objetivos pendientes, límites alcanzados, excesos e información insuficiente. Con solo almuerzos y cenas, los objetivos diarios (verduras, fruta, cereales, lácteos) **no se declaran incumplidos**.
+- **Sugerencias** (`nutri-suggest.js`): qué plato, qué día y qué comida, con motivos, impacto en los objetivos y avisos. Se descarta lo que choca con una alergia o pasa un límite. Acciones: añadir, ver receta, otra similar, cambiar día o plato, descartar, no volver a sugerir y explicar. Nunca cambia el menú sin que lo aceptes.
+- **Completar semana** (`nutri-plan.js`): seis modos con vista previa (rellenar, solo lo que falta, rápidas, económicas, solo mis platos, sin repetir) y reorganización opcional sin cambiar platos. Respeta comidas bloqueadas 🔒, hechas ✓, días pasados y «comemos fuera».
+- **Familia** (`nutri-family.js`): parte de 2 adultos, 1 adolescente y 2 niños pequeños (editable). Las alergias bloquean; las preferencias solo ordenan. Avisos para niños pequeños: atragantamiento, sal, azúcar, mercurio y crudos. El perfil infantil de 1 a 3 años es aparte y no aplica pautas de adultos.
+- **Historial** de 4 semanas y detección de carencias repetidas.
+- **Recetario básico** (`nutri-recetario.js`): 50 recetas de ejemplo con ingredientes para 4 personas, escritas para esta app; se incorporan como platos propios al aceptarlas.
 
-## Asistente de IA (Gemini)
-
-- **La clave vive solo en Netlify.** El navegador llama a `/api/gemini` (misma web); la función `netlify/functions/gemini.mjs` añade la clave y reenvía a Google (`POST /v1beta/interactions`). La app no pide ni guarda ninguna clave; si una versión anterior guardó una, se borra del móvil al abrir la app.
-- **Despliegue:** debe hacerse **desde Git o con la CLI de Netlify** (no con Drop). *Base directory* `menu-semanal`, *Publish directory* `public`, *Functions directory* `netlify/functions` (ya en `netlify.toml`), sin comando de build.
-- **Variables de entorno** (Site configuration → Environment variables): `GEMINI_API_KEY` (obligatoria; también se aceptan `GEMINI_KEY`, `GOOGLE_API_KEY` o `GOOGLE_GENERATIVE_AI_API_KEY`). Si tu plan permite elegir alcance, incluye **Functions**. Tras crearla hay que volver a desplegar. Opcional: `ACCESS_CODE`; si existe, la app pide ese código una vez (se guarda en el móvil) y lo envía en la cabecera `x-access-code`.
-- **Protecciones de la función:** solo acepta peticiones del mismo origen, lista blanca estricta del cuerpo (modelo `gemini-*`, texto, hasta 8 partes, imágenes jpeg/png/webp, esquema JSON; sin herramientas ni streaming), máximo 5 MB, tiempo límite de 55 s, errores sin la clave y límite de 12 peticiones/minuto/IP (`config.rateLimit`). *No he podido comprobar en un Netlify real la sintaxis exacta de `rateLimit` para funciones ni los límites del plan (documentados: ~60 s por ejecución y 6 MB por petición); solo hay pruebas unitarias y E2E con la función simulada.*
-- **Ajustes** muestra el estado del servidor: función no encontrada, falta la variable, o lista.
-- **Lo que se envía a Google:** el menú o la foto, las sugerencias de cena que subas, tus notas, los nombres de las cenas ya planeadas y de tus platos guardados (hasta 80). Según los términos de Google a fecha de hoy, en el nivel gratuito pueden usarlo para mejorar sus productos y revisores humanos podrían leerlo; en el de pago no. No incluyas nombres de niños.
-- El modelo por defecto (`gemini-3.8-flash`) es editable en **Ajustes → Modelo avanzado**. Si está saturado (503), la app reintenta y cambia sola a `gemini-3.1-flash-lite`.
-- Las respuestas se tratan como texto no confiable: se validan, se recortan y solo se muestran como texto.
+**Qué no hace.** No es un diagnóstico ni sustituye a un profesional sanitario. No hay sincronización con Google Sheets, ni lista de la compra, ni despensa. Los datos viven en `localStorage` del móvil y se mueven con copia JSON o código de traspaso. Fuentes, fórmula del indicador y limitaciones en [`docs/equilibrio.md`](docs/equilibrio.md).
 
 ## Versiones
 
@@ -121,6 +112,7 @@ La versión vive en `public/version.js` (se muestra en **Ajustes**) y en `packag
 
 | Versión | Cambios |
 |---|---|
+| 3.0.0 | Asistente de equilibrio nutricional (reglas AESAN versionadas, clasificación por ingredientes, sugerencias, Completar semana, familia, historial). **Se elimina el asistente de IA, el lector de PDF y la función de Netlify** (y las sugerencias según el menú de la guardería) |
 | 2.2.0 | Rediseño visual: tokens OKLCH, tipografía propia alojada (Fraunces e Instrument Sans), isla de navegación flotante, tarjeta de día con número grande y comidas en filas, hoy a doble ancho en pantallas anchas, View Transitions entre pestañas, movimiento sin rebotes y comprobaciones de maquetación en ocho anchos. Detalle en `docs/diseno.md` |
 | 2.1.1 | Revisión de pantallas: leyenda del editor de platos sin solaparse, selector de formato de WhatsApp más ajustado, barra de filtros de Platos contenida en escritorio, menú de plato con iconos y títulos de diálogo con menos interlínea; se quita un import sin uso y se añade una prueba de que el service worker precachea todos los módulos |
 | 2.1.0 | Iconos SVG de Lucide en la navegación y los botones (con `THIRD-PARTY-NOTICES.txt`), ilustraciones propias en los estados vacíos, esqueleto de carga para la IA y pulsación más táctil en los botones |

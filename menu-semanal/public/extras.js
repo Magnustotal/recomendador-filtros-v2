@@ -1,17 +1,29 @@
-// Extras de la app: estadísticas, reglas de equilibrio, traspaso a otro móvil, imagen y calendario, avisos y primeros pasos.
+// Extras de la app: estadísticas, traspaso a otro móvil, imagen y calendario, avisos y primeros pasos.
 import { h, icon, illustration, plural } from './dom.js';
 import {
-  EMPTY_SLOT, MEALS, MEAL_EMOJI, MEAL_LABEL, TAGS, TAG_IDS, WA_FORMATS,
+  EMPTY_SLOT, MEALS, MEAL_EMOJI, MEAL_LABEL, TAGS, WA_FORMATS,
   addDays, backupDue, buildICS, dayName, daysBetween, decodeShare, dishEmoji, encodeShare, frozenReminders, periodStats, relativeDays,
-  ruleText, sanitizeState, shortDate, slotIds, suggest, todayISO, upsertDishByName, weekDays, weekRangeLabel, weekStart,
+  shortDate, slotIds, suggest, todayISO, updateDish, upsertDishByName, weekDays, weekRangeLabel, weekStart,
 } from './lib.js';
 
 const META_KEY = 'menu-semanal:meta'; // fuera de las copias de seguridad
 
-export const SAMPLE_DISHES = [
-  'Macarrones con tomate', 'Lentejas estofadas', 'Merluza a la plancha con verduras', 'Tortilla de patatas', 'Pollo asado con patatas',
-  'Crema de calabacín', 'Arroz con verduras', 'Albóndigas en salsa', 'Salmón al horno', 'Ensalada mixta', 'Garbanzos con espinacas', 'Hamburguesa casera',
-];
+// Platos de ejemplo con ingredientes para 4 personas, para que el equilibrio nutricional funcione desde el primer momento.
+const SAMPLES = {
+  'Macarrones con tomate': '280 g macarrones, 400 g tomate triturado, 1 cebolla, aceite de oliva',
+  'Lentejas estofadas': '300 g lentejas, 2 zanahorias, 1 cebolla, 1 pimiento, aceite de oliva',
+  'Merluza a la plancha con verduras': '4 filetes de merluza, 2 calabacines, 2 pimientos, aceite de oliva',
+  'Tortilla de patatas': '6 huevos, 600 g patatas, 1 cebolla, aceite de oliva',
+  'Pollo asado con patatas': '8 muslos de pollo, 600 g patatas, 2 calabacines, aceite de oliva',
+  'Crema de calabacín': '800 g calabacín, 1 puerro, 1 patata, aceite de oliva',
+  'Arroz con verduras': '280 g arroz, 400 g verduras variadas, 1 tomate, aceite de oliva',
+  'Albóndigas en salsa': '500 g carne picada de ternera, 1 huevo, pan rallado, 400 g tomate triturado, 1 cebolla',
+  'Salmón al horno': '4 filetes de salmón, 2 calabacines, 2 pimientos, aceite de oliva',
+  'Ensalada mixta': '1 lechuga, 3 tomates, 1 zanahoria, 1 cebolleta, aceite de oliva',
+  'Garbanzos con espinacas': '300 g garbanzos, 400 g espinacas, 2 dientes de ajo, pimentón, aceite de oliva',
+  'Hamburguesa casera': '500 g carne picada de ternera, 1 huevo, 4 panecillos, 1 tomate, 1 lechuga',
+};
+export const SAMPLE_DISHES = Object.keys(SAMPLES);
 
 function download(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -150,7 +162,10 @@ export function createExtras(ctx) {
 
   function loadSamples() {
     let next = ctx.state();
-    for (const name of SAMPLE_DISHES) next = upsertDishByName(next, name).state;
+    for (const name of SAMPLE_DISHES) {
+      const r = upsertDishByName(next, name);
+      next = updateDish(r.state, r.id, { ingredients: SAMPLES[name], portions: 4 });
+    }
     saveMeta({ onboarded: true });
     ctx.commit(next);
     toast(`Cargados ${SAMPLE_DISHES.length} platos de ejemplo`);
@@ -193,37 +208,6 @@ export function createExtras(ctx) {
         h('h2', {}, '⏳ Llevas más tiempo sin comer'),
         h('ul', { class: 'plain' }, old.map((o) => h('li', {}, `${dishEmoji(o.dish)} ${o.dish.name}: ${o.never ? 'aún sin planificar' : relativeDays(o.days)}`))),
       ),
-    );
-  }
-
-  /* ----- Reglas de equilibrio (Ajustes) ----- */
-  function rulesCard() {
-    const st = ctx.state();
-    const tag = h('select', { class: 'field', name: 'regla-grupo', 'aria-label': 'Grupo de alimentos' }, TAG_IDS.filter((t) => t !== 'domingo').map((t) => h('option', { value: t }, `${TAGS[t].emoji} ${TAGS[t].label}`)));
-    const min = h('input', { class: 'field', type: 'number', name: 'regla-min', min: '0', max: '14', inputmode: 'numeric', 'aria-label': 'Mínimo por semana', placeholder: 'Mín.' });
-    const max = h('input', { class: 'field', type: 'number', name: 'regla-max', min: '0', max: '14', inputmode: 'numeric', 'aria-label': 'Máximo por semana', placeholder: 'Máx.' });
-    const add = (e) => {
-      e.preventDefault();
-      const rule = { tag: tag.value, min: Number(min.value) || 0, max: Number(max.value) || 0 };
-      if (!rule.min && !rule.max) return toast('Indica un mínimo, un máximo o ambos.', { error: true });
-      if (rule.min && rule.max && rule.min > rule.max) return toast('El mínimo no puede ser mayor que el máximo.', { error: true });
-      const cur = ctx.state();
-      ctx.commit({ ...cur, rules: sanitizeState({ rules: [...cur.rules.filter((r) => r.tag !== rule.tag), rule] }).rules });
-      toast('Regla guardada');
-    };
-    const remove = (r) => {
-      const prev = ctx.state();
-      ctx.commit({ ...prev, rules: prev.rules.filter((x) => x.tag !== r.tag) });
-      toast('Regla eliminada', { label: 'Deshacer', onClick: () => ctx.commit(prev) });
-    };
-    return h('section', { class: 'card' },
-      h('h2', {}, '⚖️ Reglas de equilibrio'),
-      h('p', {}, 'Define cuántas veces por semana quieres cada grupo (por ejemplo, pescado al menos 2). Se muestran en la semana y se tienen en cuenta al pedir cenas a la IA.'),
-      st.rules.length > 0 && h('ul', { class: 'plain rules' }, st.rules.map((r) => h('li', {},
-        h('span', {}, `${TAGS[r.tag].emoji} ${ruleText(r)}`),
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': `Eliminar la regla de ${TAGS[r.tag].label.toLowerCase()}`, onclick: () => remove(r) }, icon('trash')),
-      ))),
-      h('form', { class: 'rule-form', onsubmit: add }, tag, h('div', { class: 'two' }, min, max), h('button', { class: 'btn tonal', type: 'submit' }, 'Añadir regla')),
     );
   }
 
@@ -302,5 +286,5 @@ export function createExtras(ctx) {
     ];
   }
 
-  return { banners, renderStats, rulesCard, transferCard, exportButtons, saveMeta, meta, WA_FORMATS };
+  return { banners, renderStats, transferCard, exportButtons, saveMeta, meta, WA_FORMATS };
 }

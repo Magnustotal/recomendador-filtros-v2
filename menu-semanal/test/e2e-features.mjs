@@ -133,15 +133,9 @@ const day = (p, d) => p.locator(`.day[data-date="${d}"]`);
 // Platos: grupos, favoritos, filtros; reglas y equilibrio; congelados
 {
   const { ctx, p } = await open();
-  await p.locator('.nav-item[data-view=settings]').click();
-  await p.selectOption('select[name=regla-grupo]', 'pescado');
-  await p.fill('input[name=regla-min]', '2');
-  await p.locator('button', { hasText: 'Añadir regla' }).click();
-  check((await p.locator('main').innerText()).includes('pescado: al menos 2 por semana'), 'reglas: se añaden en Ajustes');
-  await p.locator('.nav-item[data-view=week]').click();
-  const bal = await p.locator('.balance').innerText();
-  check(bal.includes('Pescado 1') && bal.includes('faltan'), 'equilibrio: la semana muestra que faltan pescados');
-  check(await p.locator('.balance .chip.low').count() === 1, 'equilibrio: estado también con texto, no solo color');
+  const bal = (await p.locator('.balance').innerText()).toLowerCase();
+  check(bal.includes('equilibrio de la semana') && bal.includes('completar semana'), 'equilibrio: la semana muestra el resumen y el acceso a Completar semana');
+  check(await p.locator('.balance .chip').count() >= 1 && (await p.locator('.balance .chip').first().innerText()).match(/[↓↑=✓]/) !== null, 'equilibrio: estado también con texto y símbolo, no solo color');
 
   await p.locator('.nav-item[data-view=dishes]').click();
   await p.locator('.row', { hasText: 'Pollo asado' }).locator('button[aria-label^="Editar"]').click();
@@ -179,7 +173,7 @@ const day = (p, d) => p.locator(`.day[data-date="${d}"]`);
 // Estadísticas, exportaciones y traspaso
 {
   const { ctx, p } = await open({ state: { ...seed(), plan: { '2026-10-04': { lunch: ['c'] }, '2026-10-03': { lunch: ['c'], dinner: ['b'] }, '2026-10-05': { lunch: ['a'] } } } });
-  await p.locator('.nav-item[data-view=stats]').click();
+  await p.locator('.nav-item[data-view=balance]').click();
   await p.waitForSelector('meter');
   const st = await p.locator('main').innerText();
   check(st.includes('Lentejas estofadas') && st.includes('2 veces') && await p.locator('meter').count() >= 3, 'estadísticas: lo que más repites y grupos con medidores accesibles');

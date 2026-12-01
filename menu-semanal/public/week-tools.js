@@ -1,10 +1,10 @@
-// Herramientas de la vista Semana: detalles del día, menú de cada plato (mover/copiar), plantillas, mes y equilibrio.
+// Herramientas de la vista Semana: detalles del día, menú de cada plato (mover/copiar), plantillas y mes.
 // Reciben un contexto (`ctx`) con el estado y los diálogos de app.js, para no depender de variables globales.
 import { h, icon, illustration } from './dom.js';
 import {
-  MEALS, MEAL_LABEL, MEAL_EMOJI, MONTH_NAMES, OFF_LABEL, TAGS,
-  applyTemplate, dayName, deleteTemplate, monthMatrix, moveDish, parseISO, removeFromSlot, ruleStatus, saveTemplate, setDayMeta,
-  shortDate, slotIds, todayISO, weekDays, weekTagCounts,
+  MEALS, MEAL_LABEL, MEAL_EMOJI, MONTH_NAMES, OFF_LABEL,
+  applyTemplate, dayName, deleteTemplate, monthMatrix, moveDish, parseISO, removeFromSlot, saveTemplate, setDayMeta,
+  shortDate, slotIds, todayISO, weekDays,
 } from './lib.js';
 
 const dayLabel = (date) => `${dayName(date)} ${shortDate(date)}`;
@@ -231,23 +231,5 @@ export function createWeekTools(ctx) {
   }
 
   /* ----- Equilibrio de la semana ----- */
-  function balanceStrip() {
-    const st = ctx.state();
-    const rules = ruleStatus(st, ctx.ui.weekStart);
-    const counts = weekTagCounts(st, ctx.ui.weekStart);
-    const ruled = new Set(rules.map((r) => r.tag));
-    const free = Object.entries(counts).filter(([tag]) => !ruled.has(tag) && tag !== 'domingo');
-    if (!rules.length && !free.length) return null;
-    const STATUS = { ok: '✓ bien', low: '↓ faltan', high: '↑ te pasas' };
-    return h('section', { class: 'balance', 'aria-label': 'Equilibrio de la semana' },
-      h('p', { class: 'kicker' }, '⚖️ Equilibrio de la semana'),
-      h('ul', { class: 'chips' },
-        rules.map((r) => h('li', { class: `chip ${r.status}` },
-          `${TAGS[r.tag].emoji} ${TAGS[r.tag].label} ${r.count}${r.min && r.max ? ` (${r.min}-${r.max})` : r.min ? ` (mín. ${r.min})` : ` (máx. ${r.max})`} · ${STATUS[r.status]}`)),
-        free.map(([tag, n]) => h('li', { class: 'chip' }, `${TAGS[tag].emoji} ${TAGS[tag].label} ${n}`)),
-      ),
-    );
-  }
-
-  return { openDayEditor, openItemMenu, openTemplates, openMonth, balanceStrip, dragSource, dropTarget };
+  return { openDayEditor, openItemMenu, openTemplates, openMonth, dragSource, dropTarget };
 }
