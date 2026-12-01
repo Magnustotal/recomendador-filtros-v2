@@ -160,5 +160,3 @@ export const ALLERGENS = {
   lacteos: 'Leche y lácteos', frutos_cascara: 'Frutos de cáscara', apio: 'Apio', mostaza: 'Mostaza', sesamo: 'Sésamo',
   sulfitos: 'Sulfitos', altramuces: 'Altramuces', moluscos: 'Moluscos',
 };
-
-export const FOODS_VERSION = '2026-12-01.1';

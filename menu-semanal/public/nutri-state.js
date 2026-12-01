@@ -147,9 +147,6 @@ export function sanitizeDishNutri(d) {
   return out;
 }
 
-/** La familia que se usa: la editada, o el ejemplo si todavía no se ha tocado. */
-export const familyOf = (state) => state.nutri.family;
-
 export function setConsumed(state, date, meal, on = true) {
   const d = (state.nutri.consumed[date] ??= {});
   if (on) d[meal] = true; else delete d[meal];

@@ -1,8 +1,8 @@
 // «Completar semana»: propone colocaciones (con vista previa) y reorganizaciones. No toca nada hasta que se aplica.
 // Respeta siempre: comidas bloqueadas, comidas ya hechas, días pasados, «comemos fuera», y los huecos que ya tienen plato.
 
-import { MEALS, slotIds, weekDays, addDays, todayISO, addToSlot, parseISO } from './lib.js';
-import { buildContext, openSlots, rank, pendingGoals, materialize, seasonOf } from './nutri-suggest.js';
+import { MEALS, setSlot, slotIds, weekDays, addDays, todayISO, addToSlot, parseISO } from './lib.js';
+import { buildContext, openSlots, rank, pendingGoals, materialize } from './nutri-suggest.js';
 import { evaluateWeek, dishClass } from './nutri-engine.js';
 
 export const PLAN_MODES = {
@@ -14,14 +14,7 @@ export const PLAN_MODES = {
   sin_repetir: { label: 'Sin repetir', desc: 'No repite ningún plato de la semana.', scope: 'vacios', noRepeat: true },
 };
 
-const clonePlan = (plan) => Object.fromEntries(Object.entries(plan).map(([d, v]) => [d, { ...v }]));
-function setIds(state, date, meal, ids) {
-  const plan = clonePlan(state.plan);
-  const day = { ...(plan[date] ?? {}) };
-  if (ids.length) day[meal] = ids; else delete day[meal];
-  if (Object.keys(day).length) plan[date] = day; else delete plan[date];
-  return { ...state, plan };
-}
+const setIds = (state, date, meal, ids) => ({ ...state, plan: setSlot(state.plan, date, meal, ids) });
 
 /**
  * Calcula (sin aplicar) qué colocaría el modo elegido.
@@ -145,4 +138,3 @@ export function reorganizeWeek(state, startISO, { today = todayISO(), maxSwaps =
   return { swaps, state: cur, before: baseline, after: layoutScore(cur, startISO, { today }), changed: swaps.length > 0 };
 }
 
-export { seasonOf, addDays, parseISO };

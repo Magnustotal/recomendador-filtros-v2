@@ -164,7 +164,7 @@ export function createExtras(ctx) {
     let next = ctx.state();
     for (const name of SAMPLE_DISHES) {
       const r = upsertDishByName(next, name);
-      next = updateDish(r.state, r.id, { ingredients: SAMPLES[name], portions: 4 });
+      next = r.created ? updateDish(r.state, r.id, { ingredients: SAMPLES[name], portions: 4 }) : r.state;
     }
     saveMeta({ onboarded: true });
     ctx.commit(next);

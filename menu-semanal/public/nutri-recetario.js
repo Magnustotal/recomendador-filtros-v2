@@ -72,4 +72,3 @@ R('Crema de verduras con picatostes', 'dinner', '800 g verduras variadas, 1 pata
 R('Patatas a la riojana vegetarianas', 'lunch', '800 g patatas, 2 pimientos, 1 cebolla, pimentón, aceite de oliva', 45, 'facil', 1, { season: ['otono', 'invierno'] });
 
 export const RECETARIO = Object.freeze(ALL.map((r, i) => Object.freeze({ id: `rec-${i + 1}`, ...r })));
-export const RECETARIO_VERSION = '2026-12-01.1';

@@ -7,11 +7,9 @@
 //  - Las cantidades testimoniales no son raciones (ver nutri-classify.js).
 //  - Una comida con «Comemos fuera» no se evalúa.
 
-import { MEALS, addDays, weekDays, weekStart, slotIds, todayISO } from './lib.js';
+import { MEALS, addDays, weekDays, slotIds, todayISO } from './lib.js';
 import { classifyDish } from './nutri-classify.js';
 import { effectiveRules, PARENT } from './nutri-rules.js';
-
-export const SCORE_VERSION = '1';
 
 const round1 = (n) => Math.round(n * 10) / 10;
 const cache = new WeakMap(); // plato → clasificación (el plato es inmutable en el estado)
@@ -165,7 +163,16 @@ export function globalScore(groups, { filledRatio }) {
  * Evaluación completa de una semana.
  * Devuelve groups (según el panel del perfil), slots, cobertura, avisos y el indicador global.
  */
+const evalCache = new WeakMap(); // estado → evaluaciones ya hechas (el estado es inmutable: cada cambio crea otro objeto)
 export function evaluateWeek(state, startISO, { profile = state.nutri.settings.profile, today = todayISO() } = {}) {
+  const key = `${startISO}|${profile}|${today}`;
+  let byKey = evalCache.get(state);
+  if (!byKey) evalCache.set(state, (byKey = new Map()));
+  if (!byKey.has(key)) byKey.set(key, computeWeek(state, startISO, profile, today));
+  return byKey.get(key);
+}
+
+function computeWeek(state, startISO, profile, today) {
   const rules = effectiveRules(profile, state.nutri.settings.overrides);
   const slots = weekSlots(state, startISO, { today });
   const meals = rules.meals;
@@ -231,4 +238,3 @@ export function repeatedGaps(state, startISO, opts = {}) {
   return gaps;
 }
 
-export { weekStart };

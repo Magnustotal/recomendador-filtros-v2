@@ -259,13 +259,16 @@ export function sanitizeState(raw) {
   return out;
 }
 
+/** Número con una decimal y coma: 2,5. */
+export const fmtNum = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
+
 export function newId() {
   return globalThis.crypto?.randomUUID?.() ?? `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export const slotIds = (state, date, meal) => state.plan[date]?.[meal] ?? [];
 
-function setSlot(plan, date, meal, ids) {
+export function setSlot(plan, date, meal, ids) {
   const day = { ...(plan[date] ?? {}) };
   if (ids.length) day[meal] = ids;
   else delete day[meal];

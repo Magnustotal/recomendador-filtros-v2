@@ -1,5 +1,5 @@
 import {
-  MEALS, MEAL_LABEL, MEAL_EMOJI, TAGS, TAG_IDS, LEVELS, ruleText, OFF_LABEL, WA_FORMATS, recipeLink,
+  MEALS, MEAL_LABEL, MEAL_EMOJI, TAGS, TAG_IDS, LEVELS, OFF_LABEL, WA_FORMATS, recipeLink,
   addDays, addToSlot, cleanName, copyWeek, daysBetween, dayName, deleteDish, dishEmoji, dishStats,
   emptyState, findDishByName, firstEmptySlot, formatWhatsApp, guessEmoji, guessTags, normalizeName, relativeDays,
   removeFromSlot, sanitizeState, shortDate, slotIds, suggest, todayISO, updateDish, upsertDishByName,
@@ -58,7 +58,7 @@ function commit(next) {
 const HASH_VIEWS = { '#platos': 'dishes', '#equilibrio': 'balance', '#estadisticas': 'balance', '#ajustes': 'settings' };
 const viewFromHash = () => HASH_VIEWS[location.hash] ?? 'week';
 
-const ui = { view: viewFromHash(), weekStart: weekStart(todayISO()), idea: 0, sort: 'old', query: '', filter: 'all', statsSpan: 90 };
+const ui = { view: viewFromHash(), weekStart: weekStart(todayISO()), idea: 0, sort: 'old', query: '', filter: 'all', statsSpan: 90, profile: null, basis: 'planned' };
 let pendingFocus = null;
 let installEvent = null;
 

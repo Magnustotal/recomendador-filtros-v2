@@ -4,8 +4,8 @@
 // Puntuación = ganancia por objetivos pendientes + reparto en la semana + encaje con la comida, el tiempo y la temporada
 //              + preferencias de la familia − penalizaciones (excesos, repetición, tiempo). Los pesos están a la vista abajo.
 
-import { MEALS, MEAL_LABEL, addDays, dayName, weekDays, parseISO, normalizeName, newId, guessEmoji, guessTags, slotIds, todayISO } from './lib.js';
-import { dishClass, evaluateWeek, repeatedGaps, weekSlots } from './nutri-engine.js';
+import { fmtNum as fmt, daysBetween, MEALS, MEAL_LABEL, addDays, dayName, weekDays, parseISO, normalizeName, newId, guessEmoji, guessTags, slotIds, todayISO } from './lib.js';
+import { dishClass, evaluateWeek, repeatedGaps } from './nutri-engine.js';
 import { dishWarnings, likedBy } from './nutri-family.js';
 import { RECETARIO } from './nutri-recetario.js';
 import { GROUP_LABEL } from './nutri-rules.js';
@@ -43,10 +43,18 @@ export const seasonOf = (iso) => {
   return m >= 3 && m <= 5 ? 'primavera' : m >= 6 && m <= 8 ? 'verano' : m >= 9 && m <= 11 ? 'otono' : 'invierno';
 };
 const nice = (g) => (GROUP_LABEL[g] ?? g).toLowerCase();
-const fmt = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
 const mealWord = (meal) => (meal === 'lunch' ? 'a mediodía' : 'por la noche');
-const WEEKDAY = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-const dayWord = (iso) => WEEKDAY[parseISO(iso).getDay()];
+const dayWord = (iso) => dayName(iso).toLowerCase();
+
+const recipeDishes = new WeakMap(); // el mismo objeto por receta, para que la clasificación en caché acierte
+function recipeDish(r) {
+  let d = recipeDishes.get(r);
+  if (!d) {
+    d = { ...r, tags: guessTags(r.name), meals: [r.meal], favorite: false, frozen: r.freeze, leftovers: r.left, portions: 4 };
+    recipeDishes.set(r, d);
+  }
+  return d;
+}
 
 /** Platos propios + recetas del recetario no incorporadas ni bloqueadas, con su clasificación y avisos. */
 export function candidates(state, { includeRecetario = true } = {}) {
@@ -60,7 +68,7 @@ export function candidates(state, { includeRecetario = true } = {}) {
     const sources = new Set(Object.values(state.dishes).map((d) => d.sourceId).filter(Boolean));
     for (const r of RECETARIO) {
       if (sources.has(r.id) || names.has(normalizeName(r.name))) continue;
-      out.push({ key: `rec:${r.id}`, dish: { ...r, id: r.id, tags: guessTags(r.name), meals: [r.meal], favorite: false, frozen: r.freeze, leftovers: r.left, season: r.season, minutes: r.minutes, level: r.level, cost: r.cost, portions: 4 }, isNew: true });
+      out.push({ key: `rec:${r.id}`, dish: recipeDish(r), isNew: true });
     }
   }
   const family = state.nutri.family;
@@ -179,7 +187,7 @@ export function scorePlacement(ctx, cand, slot, { goal = null, mode = {} } = {})
   const weekend = wd === 0 || wd === 6;
   if (!weekend && minutes >= 60) add(W.weekdayLong, 'elaborado entre semana');
   if (weekend && (minutes >= 60 || dish.level === 'dificil')) { add(W.weekendLong, 'elaborado en fin de semana'); reasons.push({ w: 0.8, text: 'Es un plato elaborado y el fin de semana hay más tiempo.' }); }
-  if (cook && (dish.frozen || dish.freeze)) add(0.5, 'congelado');
+  if (cook && dish.frozen) add(0.5, 'congelado');
   const season = seasonOf(slot.date);
   if (dish.season?.length) { if (dish.season.includes(season)) add(W.inSeason, 'de temporada'); else add(W.outSeason, 'fuera de temporada'); }
 
@@ -187,7 +195,7 @@ export function scorePlacement(ctx, cand, slot, { goal = null, mode = {} } = {})
   const used = ctx.planned.get(dish.id) ?? [];
   if (!cand.isNew && used.length) add(W.repeatInWeek * used.length, 'ya está en la semana');
   const last = !cand.isNew ? ctx.lastUsed[dish.id] : null;
-  if (last && last !== slot.date && Math.abs((parseISO(slot.date) - parseISO(last)) / 86400000) < COOLDOWN_DAYS) add(W.recentlyUsed, 'usado hace poco');
+  if (last && last !== slot.date && Math.abs(daysBetween(last, slot.date)) < COOLDOWN_DAYS) add(W.recentlyUsed, 'usado hace poco');
 
   // 5) Familia, favoritos y modos.
   if (dish.favorite) add(W.favorite, 'favorito');
@@ -309,4 +317,3 @@ export function slotHints(state, startISO, { today = todayISO() } = {}) {
   return hints;
 }
 
-export { weekSlots, MEAL_LABEL, dayName };

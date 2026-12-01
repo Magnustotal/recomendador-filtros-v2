@@ -4,8 +4,8 @@
 
 import { FOODS, COMPOUNDS } from './nutri-foods.js';
 import { PARENT } from './nutri-rules.js';
+import { normalizeName as norm } from './lib.js';
 
-const norm = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 export const TESTIMONIAL = 0.25; // por debajo de este valor un ingrediente solo «está presente»
 export const DEFAULT_PORTIONS = 4;

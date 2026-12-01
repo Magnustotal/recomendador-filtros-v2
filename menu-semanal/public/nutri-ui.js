@@ -2,15 +2,15 @@
 // menú de comida (hecha, bloqueada, intercambiar) y pistas en los huecos. Los cálculos viven en nutri-*.js.
 
 import {
-  MEAL_LABEL, dayName, shortDate, todayISO, weekRangeLabel, addDays, addToSlot, slotIds, dishEmoji, recipeLink, weekStart,
+  MEAL_LABEL, dayName, shortDate, todayISO, weekRangeLabel, addDays, addToSlot, setSlot, slotIds, dishEmoji, recipeLink, weekStart,
 } from './lib.js';
+import { fmtNum as fmt } from './lib.js';
 import { h, icon, plural } from './dom.js';
 import { evaluateWeek, summarize, history, statusLabel, SCORE_WEIGHTS } from './nutri-engine.js';
 import { suggestWeek, suggestForSlot, slotHints, materialize } from './nutri-suggest.js';
 import { profilesFor } from './nutri-family.js';
 import { RULESETS, GROUP_LABEL } from './nutri-rules.js';
 
-const fmt = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
 const slotText = (date, meal) => `${dayName(date).toLowerCase()} ${shortDate(date)} · ${MEAL_LABEL[meal].toLowerCase()}`;
 const lower = (s) => s.toLowerCase();
 
@@ -77,12 +77,8 @@ export function createNutriUi(ctx, dialogs) {
     const swap = () => {
       ctx.close();
       const prev = st();
-      const plan = Object.fromEntries(Object.entries(prev.plan).map(([d, v]) => [d, { ...v }]));
-      const day = (plan[date] ??= {});
-      const a = day[meal]; const b = day[other];
-      if (b) day[meal] = b; else delete day[meal];
-      if (a) day[other] = a; else delete day[other];
-      if (!Object.keys(day).length) delete plan[date];
+      const a = slotIds(prev, date, meal); const b = slotIds(prev, date, other);
+      const plan = setSlot(setSlot(prev.plan, date, meal, b), date, other, a);
       change({ ...prev, plan }, `${MEAL_LABEL.lunch} y ${MEAL_LABEL.dinner.toLowerCase()} intercambiados`, prev);
     };
     const saveCook = () => {
@@ -127,13 +123,12 @@ export function createNutriUi(ctx, dialogs) {
         ? h('p', { class: 'meta' }, 'Planifica algunas comidas y verás qué falta y qué sobra. También puedes dejar que la app complete la semana.')
         : h('ul', { class: 'chips' }, bits),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn small', type: 'button', onclick: () => dialogsOpen('openComplete') }, 'Completar semana'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => dialogs.openComplete() }, 'Completar semana'),
         h('a', { class: 'btn tonal small', href: '#equilibrio' }, 'Ver equilibrio'),
       ),
     );
   }
-  const dialogsOpen = (fn) => dialogs[fn]();
-
+  
   /* ---------- Vista Equilibrio ---------- */
   function groupRow(g, basis) {
     const r = g.rule;

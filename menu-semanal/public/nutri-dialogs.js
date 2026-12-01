@@ -2,6 +2,7 @@
 // Solo DOM y llamadas a los módulos puros (nutri-*.js). El estado lo gestiona app.js a través de `ctx`.
 
 import { MEALS, MEAL_LABEL, MEAL_EMOJI, dayName, shortDate, todayISO, normalizeName, cleanName } from './lib.js';
+import { fmtNum as fmt } from './lib.js';
 import { h, icon, plural } from './dom.js';
 import { classifyDish, summarizeGroups, CONFIDENCE_LABEL } from './nutri-classify.js';
 import { ALLERGENS } from './nutri-foods.js';
@@ -10,7 +11,6 @@ import { PLAN_MODES, planWeek, applyPlacements, reorganizeWeek } from './nutri-p
 import { MEMBER_KINDS, MAX_MEMBERS, kindForAge, defaultFamily } from './nutri-state.js';
 import { evaluateWeek } from './nutri-engine.js';
 
-const fmt = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
 const slotText = (date, meal) => `${dayName(date)} ${shortDate(date)} · ${MEAL_LABEL[meal].toLowerCase()}`;
 
 export function createNutriDialogs(ctx) {
@@ -188,8 +188,7 @@ export function createNutriDialogs(ctx) {
                 const v = Math.max(0, Math.min(99, Math.round(Number(e.target.value))));
                 if (!Number.isFinite(v)) return;
                 if (v === base[k]) { const o = settings.overrides[profile]?.[id]; if (o) { delete o[k]; if (!Object.keys(o).length) delete settings.overrides[profile][id]; } }
-                else ((settings.overrides[profile] ??= {})[id] ??= {})[k] = v;
-                draw();
+                else ((settings.overrides[profile] ??= {})[id] ??= {})[k] = v; // sin redibujar: moverle el botón de guardar al usuario mientras toca sería peor
               } })))),
           r.overridden && h('button', { class: 'btn text small', type: 'button', onclick: () => { delete settings.overrides[profile][id]; draw(); } }, 'Restablecer este grupo'),
         );
